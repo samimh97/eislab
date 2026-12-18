@@ -316,6 +316,7 @@ code{overflow-wrap:anywhere;font-size:14px}
         <div class="bar" style="justify-content:center;margin:0"><button class="btn dark" id="mspick">Choose files</button><button class="btn" id="mspastebtn">Paste data</button></div>
         <input type="file" id="msfile" multiple class="vh" tabindex="-1" aria-hidden="true">
       </div>
+      <p id="msdstat" class="warn hide" role="alert" style="margin-top:8px"></p>
       <div id="mspastebox" class="hide">
         <p class="mut">Paste columns, for example: potential (V), frequency (Hz), Z′, Z″; or potential, C.</p>
         <textarea id="mspaste" rows="6" spellcheck="false"></textarea>
@@ -701,15 +702,13 @@ function guess(){
 
 /* ---------- data import ---------- */
 function parseText(txt){
-  const L=txt.split(/\r?\n/);let start=0,zplot=false;
+  const{T,N,nn}=cellsOf(txt),L=txt.replace(/^\uFEFF/,'').split(/\r\n|\n|\r/);let start=0,zplot=false;
   const ec=L.findIndex(l=>/^\s*End Comments/i.test(l));if(ec>=0){start=ec+1;zplot=true}
-  const tok=l=>{l=l.trim();if(!l)return[];let t;if(l.includes('\t'))t=l.split(/\t+/);else if(l.includes(';'))t=l.split(';').map(s=>s.replace(',','.'));else if(l.includes(','))t=l.split(',');else t=l.split(/\s+/);return t.map(s=>s.trim().replace(/^"|"$/g,''))};
-  const isn=s=>/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s);
-  const T=L.map((l,i)=>i<start?[]:tok(l)),nr=T.map(t=>t.length>=3&&t.every(isn));
+  const nr=T.map((t,i)=>i>=start&&nn[i]>=3&&nn[i]>=t.length/2);
   let best=null;for(let i=0;i<T.length;){if(!nr[i]){i++;continue}let j=i;while(j<T.length&&nr[j]&&T[j].length===T[i].length)j++;if(!best||j-i>best[1]-best[0])best=[i,j];i=j}
   if(!best||best[1]-best[0]<3)throw new Error('No table of numbers found: need at least 3 rows with 3 or more numeric columns');
-  const nc=T[best[0]].length,rows=T.slice(best[0],best[1]).map(t=>t.map(Number));
-  let hdr=null;for(let k=best[0]-1;k>=Math.max(start,best[0]-3);k--){if(T[k].length===nc&&!nr[k]){if(!hdr)hdr=T[k];if(T[k].some(h=>/freq/i.test(h))){hdr=T[k];break}}}
+  const nc=T[best[0]].length,rows=N.slice(best[0],best[1]);
+  let hdr=null;for(let k=best[0]-1;k>=Math.max(start,best[0]-3);k--){if(T[k].length===nc&&nn[k]<=nc/2){if(!hdr)hdr=T[k];if(T[k].some(h=>/freq/i.test(h))){hdr=T[k];break}}}
   const nm=(hdr||[]).map(h=>h.toLowerCase().replace(/[′’`]/g,"'").replace(/″/g,"''").replace(/\s+/g,''));
   const find=(re,not=-1)=>nm.findIndex((h,i)=>i!==not&&re.test(h));
   let f=find(/freq|^f(\(|\/|\[|$)|^hz|\(hz\)|\[hz\]/),b=find(/z''|zimag|zim\b|z_im|imag|im\(z\)|^-?zi(\(|\[|\/|$)|^-?z2/),a=find(/z'|zreal|zre\b|z_re|real|re\(z\)|^zr(\(|\[|\/|$)|^z1/,b),fm='ri';
@@ -726,7 +725,7 @@ function build(P,m){const f=[],re=[],im=[];
 function addDs(name,P,m){const t=build(P,m);if(t.f.length<3)throw new Error(name+': fewer than 3 valid points with frequency above 0');
   const d={id:uid(),name,...t,mask:t.f.map(()=>false),fmin:'',fmax:'',fit:null,show:true,area:cur()?.area||''};S.ds.push(d);S.cur=d.id;return d}
 async function takeFiles(files){
-  for(const fl of files){let txt;try{txt=await fl.text()}catch(e){note('Could not read '+fl.name,'fstat');continue}
+  for(const fl of files){let txt;try{txt=/\.json$/i.test(fl.name)?await fl.text():await readText(fl)}catch(e){note(fl.name+': '+(e.message||'could not be read'),'fstat');continue}
     if(/\.json$/i.test(fl.name)){try{loadSession(JSON.parse(txt))}catch(e){$('fstat').textContent=fl.name+': not a saved EIS Lab session'}continue}
     try{pend.push({name:fl.name.replace(/\.[^.]+$/,''),P:parseText(txt)})}catch(e){$('fstat').textContent=fl.name+': '+e.message}}
   showImp();renderAll()}
@@ -1067,22 +1066,38 @@ function renderMS(){
   if(!msBusy)$('msfstat').innerHTML=msFitSummary();
   const cv=msConv();$('msconvtxt').textContent=cv.txt;$('msconvtxt').className=cv.ok?'mut':'warn';renderMSRes()}
 /* Mott–Schottky import */
-function table(txt){
-  const L=txt.split(/\r?\n/),tok=l=>{l=l.trim();if(!l)return[];let t;if(l.includes('\t'))t=l.split(/\t+/);else if(l.includes(';'))t=l.split(';').map(s=>s.replace(',','.'));else if(l.includes(','))t=l.split(',');else t=l.split(/\s+/);return t.map(s=>s.trim().replace(/^"|"$/g,''))};
-  const isn=s=>/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s),T=L.map(tok),nr=T.map(t=>t.length>=2&&t.every(isn));
-  let best=null;for(let i=0;i<T.length;){if(!nr[i]){i++;continue}let j=i;while(j<T.length&&nr[j]&&T[j].length===T[i].length)j++;if(!best||j-i>best[1]-best[0])best=[i,j];i=j}
-  if(!best||best[1]-best[0]<3)throw new Error('No table of numbers found: need at least 3 rows with 2 or more numeric columns');
-  const nc=T[best[0]].length,rows=T.slice(best[0],best[1]).map(t=>t.map(Number));let hdr=null;
-  for(let k=best[0]-1;k>=Math.max(0,best[0]-3);k--)if(T[k].length===nc&&!nr[k]){hdr=T[k];break}
-  return{hdr:hdr||Array.from({length:nc},(_,i)=>'Column '+(i+1)),rows,named:!!hdr}}
+// Robust text table reader shared by both importers: detects the separator (tab, ; , or spaces), handles quotes,
+// decimal commas, trailing separators, text columns (read as NaN), BOM and Unicode minus signs.
+function cellsOf(txt){txt=txt.replace(/^﻿/,'').replace(/\u0000/g,'');const L=txt.split(/\r\n|\n|\r/);
+  const smp=L.filter(l=>/\d/.test(l)).slice(-80),has=c=>smp.filter(l=>l.includes(c)).length>=smp.length*.5;
+  const sep=!smp.length?' ':has('\t')?'\t':has(';')?';':has(',')?',':' ';
+  const split=l=>{if(sep===' ')return l.trim().split(/\s+/);const o=[];let c='',q=false;for(const ch of l){if(ch==='"'&&(q||!c.trim())){q=!q;continue}if(ch===sep&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o};
+  const lead=sep!==' '&&smp.length&&smp.every(l=>l.startsWith(sep));
+  const T=L.map(l=>{if(!l.trim())return[];const t=split(l).map(x=>x.trim().replace(/^'|'$/g,''));if(lead&&t[0]==='')t.shift();while(t.length&&t[t.length-1]==='')t.pop();return t});
+  const toN=x=>{x=x.replace(/[−–]/g,'-').replace(/\s+/g,'');if(sep!==','&&/^[-+]?\d*,\d+([eE][-+]?\d+)?$/.test(x))x=x.replace(',','.');return/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(x)?+x:NaN};
+  const N=T.map(t=>t.map(toN)),nn=N.map(r=>r.filter(v=>!isNaN(v)).length);return{T,N,nn,sep}}
+function hdrOf(T,N,first,nc,lo=0){let best=null,bs=-1;
+  for(let k=first-1;k>=Math.max(lo,first-4);k--){const t=T[k];if(t.length!==nc||N[k].filter(v=>!isNaN(v)).length>nc/2)continue;
+    const sc=t.filter(h=>/freq|pot|volt|z|re|im|cap|ewe|^e|^v|^c|^i|curr|phase|hz|ohm/i.test(h)).length;if(sc>bs){bs=sc;best=t}}return best}
+function table(txt){const{T,N,nn}=cellsOf(txt),ok=T.map((t,i)=>nn[i]>=2&&nn[i]>=t.length/2),cnt={};
+  T.forEach((t,i)=>{if(ok[i])cnt[t.length]=(cnt[t.length]||0)+1});const nc=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||b-a)[0];
+  const idx=T.map((t,i)=>i).filter(i=>ok[i]&&T[i].length===nc);
+  if(idx.length<3)throw new Error('No table of numbers found: need at least 3 rows with 2 or more numeric columns');
+  const hdr=hdrOf(T,N,idx[0],nc);return{hdr:hdr||Array.from({length:nc},(_,i)=>'Column '+(i+1)),rows:idx.map(i=>N[i]),named:!!hdr}}
+// Reads a dropped file as text; recognises UTF-16 and refuses Excel workbooks with a clear message.
+async function readText(fl){const b=new Uint8Array(await fl.arrayBuffer());
+  if(b[0]===0x50&&b[1]===0x4B||b[0]===0xD0&&b[1]===0xCF)throw new Error('this is an Excel workbook. In Excel use File › Save As › CSV (or Text, tab-delimited), then import that file');
+  let enc='utf-8';if(b[0]===0xFF&&b[1]===0xFE)enc='utf-16le';else if(b[0]===0xFE&&b[1]===0xFF)enc='utf-16be';
+  else{let z0=0,z1=0;const n=Math.min(b.length,4000);for(let i=0;i<n;i++)if(!b[i])i%2?z1++:z0++;if(z1>n/8)enc='utf-16le';else if(z0>n/8)enc='utf-16be'}
+  let t=new TextDecoder(enc).decode(b);if(enc==='utf-8'&&t.includes('\uFFFD'))t=new TextDecoder('windows-1252').decode(b);return t}
 function msParse(txt){const P=table(txt),nm=P.hdr.map(h=>h.toLowerCase().replace(/[′’`]/g,"'").replace(/″/g,"''").replace(/\s+/g,''));
   const find=(re,not=[])=>nm.findIndex((h,i)=>!not.includes(i)&&re.test(h));
-  let e=find(/pot|^e(we)?(\(|\/|\[|$|_|vs)|volt|^v(\(|\/|\[|$)|bias|vdc|^e\b|e_?app/),fc=find(/freq|^f(\(|\/|\[|$)|^hz|\(hz\)|\[hz\]/,[e]);
+  let e=find(/pot|^<?e(we)?>?(\(|\/|\[|$|_|vs)|ewe|volt|^v(\(|\/|\[|$)|bias|vdc|^vf$|^e\b|e_?app/),fc=find(/freq|^f(\(|\/|\[|$)|^hz|\(hz\)|\[hz\]/,[e]);
   const zb=find(/z''|zimag|zim\b|z_im|imag|im\(z\)/,[e,fc]),za=find(/z'|zreal|zre\b|z_re|real|re\(z\)/,[e,fc,zb]),c2=find(/c\^?-2|c-2|1\/c\^?2|c\*\*-2|csc.*-2|c⁻²/,[e,fc]),c=find(/^c(\(|\/|\[|$|_|s|p)|cap/,[e,fc,c2]);
   if(e<0)e=0;let t='z',a=za,b=zb;if(c2>=0){t='c2';a=c2}else if(za>=0&&zb>=0){t='z'}else if(c>=0){t='c';a=c}else{const free=nm.map((_,i)=>i).filter(i=>i!==e&&i!==fc);t=free.length>=2?'z':'c';a=free[0]??1;b=free[1]??2}
   if(b<0)b=nm.map((_,i)=>i).find(i=>i!==e&&i!==fc&&i!==a)??0;
   const ch=nm[a]||'',cu=/[uµμ]f/.test(ch)?'1e-6':/nf/.test(ch)?'1e-9':/mf/.test(ch)?'1e-3':'1',spec=/cm/.test(ch)||/cm/.test(nm[b]||'');
-  const ic=find(/^i(\(|\/|\[|$|_|dc|we|m\b)|curr|^j(\(|\/|\[|$|_)|amp/,[e,fc,a,b]),ih=nm[ic]||'',iu=(/[uµμ]a/.test(ih)?'1e-6':/na/.test(ih)?'1e-9':/ma/.test(ih)?'1e-3':/^j/.test(ih)?'1e-3':'1')+(/cm|^j/.test(ih)?'/cm2':'');
+  const ic=find(/^<?i>?(\(|\/|\[|$|_|dc|we)|curr|^<?j>?(\(|\/|\[|$|_)/,[e,fc,a,b]),ih=nm[ic]||'',iu=(/[uµμ]a/.test(ih)?'1e-6':/na/.test(ih)?'1e-9':/ma/.test(ih)?'1e-3':/^<?j/.test(ih)?'1e-3':'1')+(/cm|^<?j/.test(ih)?'/cm2':'');
   const P2={...P,map:{t,e,eu:/mv/.test(nm[e]||'')?'mV':'V',fc,fv:'',a,b,cu,spec,neg:false,ic,iu:iu==='1/cm2'?'1e-3/cm2':iu}};
   if(t==='z'){const s=P.rows.map(r=>r[b]).sort((x,y)=>x-y);P2.map.neg=s[s.length>>1]>0}
   return P2}
@@ -1106,10 +1121,11 @@ function msPrev(){if(!mspend.length)return;const m=msMapNow(),z=m.t==='z';
   const g=G[0],st={t:z?'z':'c',...g},Cs=msC(st);
   $('msprev').innerHTML='<thead><tr><th>E / V</th><th>f / Hz</th><th>C / F</th></tr></thead><tbody>'+[0,1,2,g.E.length-1].filter((v,i,a)=>v<g.E.length&&a.indexOf(v)===i).map(i=>`<tr class="num"><td>${fmt(g.E[i])}</td><td>${g.f[i]?fmt(g.f[i]):'–'}</td><td>${fmt(Cs[i])}</td></tr>`).join('')+`</tbody><caption class="mut" style="caption-side:bottom;text-align:left">${G.length} curve${G.length>1?'s':''} (${G.map(x=>x.k?flab(+x.k):'one set').join(', ')}), ${g.E.length} points in the first. Capacitance should be positive.</caption>`}
 function msAdd(all){const m=msMapNow(),take=all?mspend.splice(0):[mspend.shift()];
-  for(const{name,P}of take){const G=msBuild(P,m);if(!G.length){note(name+': no valid rows','msx');continue}
+  const bad=[];for(const{name,P}of take){const G=msBuild(P,m);if(!G.length){bad.push(name+': no valid rows with these column settings (check the potential, frequency and value columns)');continue}
     for(const g of G)S.ms.sets.push({id:uid(),name:G.length>1||g.k&&g.k!=='?'?`${name}, ${g.k&&g.k!=='?'?flab(+g.k):''}`.replace(/, $/,''):name,t:m.t==='z'?'z':'c',E:g.E,f:g.f,zr:m.t==='z'?g.zr:undefined,zi:m.t==='z'?g.zi:undefined,C:m.t==='z'?undefined:g.C,spec:m.spec,show:true,...(m.ic>=0&&g.I.some(isFinite)?{I:g.I,Ia:/cm2/.test(m.iu)}:{})})}
-  msShowImp();renderMS();draw();save()}
-async function msTake(files){for(const fl of files){try{mspend.push({name:fl.name.replace(/\.[^.]+$/,''),P:msParse(await fl.text())})}catch(e){note(fl.name+': '+e.message,'msx')}}msShowImp()}
+  msErr(bad);msShowImp();renderMS();draw();save()}
+async function msTake(files){const bad=[];for(const fl of files){try{mspend.push({name:fl.name.replace(/\.[^.]+$/,''),P:msParse(await readText(fl))})}catch(e){bad.push(fl.name+': '+e.message)}}msErr(bad);msShowImp()}
+function msErr(L){const p=$('msdstat');p.innerHTML=L.map(esc).join('<br>');p.classList.toggle('hide',!L.length)}
 function msResTSV(){const sc=msScale();return[['Data','Type',`Efb (V vs ${sc})`,'N (cm-3)','Slope (cm4 F-2 V-1)','Intercept (cm4 F-2)','R2','Fit from (V)','Fit to (V)','Area (cm2)','Permittivity','T (K)','Depletion width (nm) at E (V)'].join('\t'),
   ...msShown().map(st=>{const a=msAn(st);return a.ok?[st.name,a.typ,a.Efb,a.N??'',a.m,a.b,a.r2,a.lo,a.hi,num(S.ms.area)||1,S.ms.eps,num(S.ms.T)||298.15,a.N?msWE(a).map(E=>{const w=a.W(E);return(w!=null?+w.toPrecision(4):'none')+' at '+E}).join('; '):''].join('\t'):st.name+'\tno fit'})].join('\n')}
 function msDataCSV(){const off=msOff(),A=num(S.ms.area)>0?num(S.ms.area):1;const eps=num(S.ms.eps),sc=msScale(),L=[`set,E_measured_V,I_A,iR_V,E_vs_${sc}_V,f_Hz,C_F,C_area_F_cm-2,C-2_cm4_F-2,C-2_fit_cm4_F-2,in_fit_range,W_MottSchottky_nm,W_eps_over_C_nm`],Q=s=>`"${s.replace(/"/g,"'")}"`,G=[];
@@ -1250,7 +1266,7 @@ $('tab-eis').onclick=()=>{location.hash='eis';route()};$('tab-ms').onclick=()=>{
 $('mspick').onclick=()=>$('msfile').click();$('msfile').onchange=e=>{msTake([...e.target.files]);e.target.value=''};
 {const z=$('msdrop');z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});z.addEventListener('dragleave',()=>z.classList.remove('on'));z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');msTake([...e.dataTransfer.files])})}
 $('mspastebtn').onclick=()=>{$('mspastebox').classList.remove('hide');$('mspaste').focus()};$('mspastex').onclick=()=>$('mspastebox').classList.add('hide');
-$('mspasteok').onclick=()=>{try{mspend.push({name:'Pasted Mott–Schottky '+(S.ms.sets.length+1),P:msParse($('mspaste').value)});$('mspaste').value='';$('mspastebox').classList.add('hide');msShowImp()}catch(e){note(e.message,'msx')}};
+$('mspasteok').onclick=()=>{try{mspend.push({name:'Pasted Mott–Schottky '+(S.ms.sets.length+1),P:msParse($('mspaste').value)});$('mspaste').value='';$('mspastebox').classList.add('hide');msErr([]);msShowImp()}catch(e){msErr(['Pasted data: '+e.message])}};
 for(const id of['mst','mse','mseu','msfc','msfv','msa','msb','mscu','msspec','msneg','msic','msiu'])$(id).onchange=msPrev;$('msfv').oninput=msPrev;
 $('msiadd').onclick=()=>msAdd(false);$('msiall').onclick=()=>msAdd(true);$('msiskip').onclick=()=>{mspend.shift();msShowImp()};
 $('msl').onclick=e=>{const b=e.target.closest('[data-mx]');if(!b)return;S.ms.sets=S.ms.sets.filter(s=>s.id!==b.dataset.mx);renderMS();draw();save()};
