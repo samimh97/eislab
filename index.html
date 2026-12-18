@@ -80,6 +80,8 @@ input[type=color]{min-height:44px;padding:3px;cursor:pointer}
 .dsl .nm{flex:1;text-align:left;border:0;background:none;padding:8px 6px;cursor:pointer;min-height:44px}
 .dsl .nm span{display:block;color:var(--mut);font-size:13px}
 .x{border:0;background:none;width:44px;height:44px;cursor:pointer;font-size:20px;color:var(--mut);flex:none}
+.x.ed{font-size:17px;width:36px}
+.dsl .ren{flex:1;min-width:0;min-height:36px;margin:4px 2px}
 .schw{overflow-x:auto;border:1px solid var(--ln);border-radius:8px;padding:6px;background:var(--bg);margin:8px 0}
 .schw svg,.lib svg{display:block;stroke:currentColor;fill:none;stroke-width:1.7}
 .schw text,.lib text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:currentColor;stroke:none}
@@ -808,10 +810,15 @@ function renderLib(){
     ||`<p class="mut">${cat==='My circuits'?'No saved circuits yet. Build one above, name it and press Save to My circuits.':'No circuit matches.'}</p>`}
 
 /* ---------- rendering ---------- */
+// Rename a sample in place: the name is what legends, result tables and exports show. Enter or leaving the box saves, Escape cancels.
+function renameIn(li,obj,after){const nm=li&&li.querySelector('.nm');if(!nm)return;const old=obj.name,inp=document.createElement('input');
+  inp.className='ren';inp.value=old;inp.setAttribute('aria-label','Name shown in the legend');inp.autocomplete='off';nm.replaceWith(inp);inp.focus();inp.select();let fin=false;
+  const end=ok=>{if(fin)return;fin=true;const v=inp.value.trim().replace(/\s+/g,' ');if(ok&&v&&v!==old)obj.name=v;after();save()};
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.preventDefault();end(false)}};inp.onblur=()=>end(true);inp.onclick=e=>e.stopPropagation()}
 function renderData(){
   const sh=shown(),C=colorsFor(sh.length);
   $('dsl').innerHTML=S.ds.map(d=>{const n=d.f.length,u=usedIdx(d).length,k=sh.indexOf(d),isc=d.id===S.cur;
-    return`<li class="${isc?'on':''}"><label class="sh" title="Plot this sample"><input type="checkbox" data-show="${esc(d.id)}"${k>=0?' checked':''}${isc?' disabled':''} aria-label="Plot ${esc(d.name)}"></label><input type="color" class="cp" data-col="${esc(d.id)}" value="${esc(d.color||(k>=0?C[k]:'#888888'))}" aria-label="Colour of ${esc(d.name)}"><button class="nm" data-id="${esc(d.id)}">${esc(d.name)}${d.fit?' ✓':''}<span>${n} points, ${fmt(d.f[n-1])}–${fmt(d.f[0])} Hz${u<n?`, ${u} in fit`:''}${num(d.area)?`, ${fmt(areaOf(d))} cm²`:''}</span></button><button class="x" data-x="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">×</button></li>`}).join('')
+    return`<li class="${isc?'on':''}"><label class="sh" title="Plot this sample"><input type="checkbox" data-show="${esc(d.id)}"${k>=0?' checked':''}${isc?' disabled':''} aria-label="Plot ${esc(d.name)}"></label><input type="color" class="cp" data-col="${esc(d.id)}" value="${esc(d.color||(k>=0?C[k]:'#888888'))}" aria-label="Colour of ${esc(d.name)}"><button class="nm" data-id="${esc(d.id)}">${esc(d.name)}${d.fit?' ✓':''}<span>${n} points, ${fmt(d.f[n-1])}–${fmt(d.f[0])} Hz${u<n?`, ${u} in fit`:''}${num(d.area)?`, ${fmt(areaOf(d))} cm²`:''}</span></button><button class="x ed" data-ren="${esc(d.id)}" title="Rename (legend name)" aria-label="Rename ${esc(d.name)}">✎</button><button class="x" data-x="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">×</button></li>`}).join('')
     +(S.ds.length?'':'<li class="mut" style="padding:10px;border-style:dashed">No data yet. Add a file above.</li>');
   const d=cur();for(const k of['fmin','fmax'])if(document.activeElement!==$(k))$(k).value=d?d[k]||'':'';
   if(document.activeElement!==$('area'))$('area').value=d&&num(d.area)?d.area:'';$('norm').checked=S.norm}
@@ -1057,7 +1064,7 @@ function renderMSRes(){
   <p class="mut" style="margin:6px 0 0">N = 2/(e·ε·ε₀·|slope|) with area-specific capacitance; E<sub>fb</sub> = x-intercept − kT/e for n-type (+ kT/e for p-type), kT/e = ${((KB*(num(S.ms.T)>0?num(S.ms.T):298.15))/QE*1000).toFixed(1)} mV. Area ${fmt(num(S.ms.area)>0?num(S.ms.area):1)} cm²${num(S.ms.eps)?`, ε = ${fmt(num(S.ms.eps))}`:''}.</p>`}
 function renderMS(){
   const L=msShown(),C=colorsFor(L.length);
-  $('msl').innerHTML=S.ms.sets.map(st=>{const k=L.indexOf(st);return`<li><label class="sh" title="Plot"><input type="checkbox" data-mshow="${esc(st.id)}"${k>=0?' checked':''} aria-label="Plot ${esc(st.name)}"></label><input type="color" class="cp" data-mcol="${esc(st.id)}" value="${esc(st.color||(k>=0?C[k]:'#888888'))}" aria-label="Colour of ${esc(st.name)}"><span class="nm" style="cursor:default">${esc(st.name)}<span>${st.E.length} points${st.t==='z'?', from impedance':st.t==='c2'?', C⁻² given':', C given'}${st.spec?', per cm²':''}</span></span><button class="x" data-mx="${esc(st.id)}" aria-label="Remove ${esc(st.name)}">×</button></li>`}).join('')||'<li class="mut" style="padding:10px;border-style:dashed">No Mott–Schottky data yet.</li>';
+  $('msl').innerHTML=S.ms.sets.map(st=>{const k=L.indexOf(st);return`<li><label class="sh" title="Plot"><input type="checkbox" data-mshow="${esc(st.id)}"${k>=0?' checked':''} aria-label="Plot ${esc(st.name)}"></label><input type="color" class="cp" data-mcol="${esc(st.id)}" value="${esc(st.color||(k>=0?C[k]:'#888888'))}" aria-label="Colour of ${esc(st.name)}"><span class="nm" style="cursor:default">${esc(st.name)}<span>${st.E.length} points${st.t==='z'?', from impedance':st.t==='c2'?', C⁻² given':', C given'}${st.spec?', per cm²':''}</span></span><button class="x ed" data-mren="${esc(st.id)}" title="Rename (legend name)" aria-label="Rename ${esc(st.name)}">✎</button><button class="x" data-mx="${esc(st.id)}" aria-label="Remove ${esc(st.name)}">×</button></li>`}).join('')||'<li class="mut" style="padding:10px;border-style:dashed">No Mott–Schottky data yet.</li>';
   const m=S.ms;for(const[k,id]of[['area','msarea'],['eps','mseps'],['T','msT'],['ph','msph'],['lo','mslo'],['hi','mshi'],['wE','msWE'],['e0','msE0'],['cal','mscal'],['ru','msru'],['comp','mscomp'],['I','msI']])if(document.activeElement!==$(id))$(id).value=m[k]??'';
   $('msann').checked=m.ann!==false;$('msline').checked=m.line!==false;$('msir').checked=!!m.ir;$('msineg').checked=!!m.ineg;$('msrum').value=m.rum||'val';$('msrul').classList.toggle('hide',m.rum==='z');{const t=msIRtxt();$('msirtxt').textContent=t.txt;$('msirtxt').className=t.ok?'mut':'warn'}
   $('mstype').value=m.type;$('mscm').value=m.cm;$('msref').value=m.ref;$('msscale').value=m.scale||'meas';$('msconv').value=m.conv||'nernst';
@@ -1204,6 +1211,7 @@ $('pasteok').onclick=()=>{try{pend.push({name:'Pasted data '+(S.ds.length+1),P:p
 for(const id of['ifmt','icf','ica','icb','ineg'])$(id).onchange=prevImp;
 $('iadd').onclick=()=>impAdd(false);$('iall').onclick=()=>impAdd(true);$('iskip').onclick=()=>{pend.shift();showImp()};
 $('dsl').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.ren){const d=S.ds.find(x=>x.id===b.dataset.ren);if(d)renameIn(b.closest('li'),d,()=>{renderAll()});return}
   if(b.dataset.x){const i=S.ds.findIndex(d=>d.id===b.dataset.x);S.ds.splice(i,1);delete kk[b.dataset.x];if(S.cur===b.dataset.x)S.cur=S.ds[Math.max(0,i-1)]?.id||null;renderAll();return}
   S.cur=b.dataset.id;const d=cur();d.show=true;const F=fitOf(d);if(F)for(const n in F.vals)if(S.par[n]&&isFree(S.par[n]))S.par[n].v=F.vals[n];renderAll()};
 $('dsl').oninput=e=>{const id=e.target.dataset.col;if(!id)return;const d=S.ds.find(x=>x.id===id);if(d){d.color=e.target.value;d.show=true;draw()}};
@@ -1269,7 +1277,9 @@ $('mspastebtn').onclick=()=>{$('mspastebox').classList.remove('hide');$('mspaste
 $('mspasteok').onclick=()=>{try{mspend.push({name:'Pasted Mott–Schottky '+(S.ms.sets.length+1),P:msParse($('mspaste').value)});$('mspaste').value='';$('mspastebox').classList.add('hide');msErr([]);msShowImp()}catch(e){msErr(['Pasted data: '+e.message])}};
 for(const id of['mst','mse','mseu','msfc','msfv','msa','msb','mscu','msspec','msneg','msic','msiu'])$(id).onchange=msPrev;$('msfv').oninput=msPrev;
 $('msiadd').onclick=()=>msAdd(false);$('msiall').onclick=()=>msAdd(true);$('msiskip').onclick=()=>{mspend.shift();msShowImp()};
-$('msl').onclick=e=>{const b=e.target.closest('[data-mx]');if(!b)return;S.ms.sets=S.ms.sets.filter(s=>s.id!==b.dataset.mx);renderMS();draw();save()};
+$('dsl').ondblclick=e=>{const b=e.target.closest('.nm');if(!b)return;const d=S.ds.find(x=>x.id===b.dataset.id);if(d)renameIn(b.closest('li'),d,()=>{renderAll()})};
+$('msl').ondblclick=e=>{const b=e.target.closest('.nm');if(!b)return;const li=b.closest('li'),r=li&&li.querySelector('[data-mren]'),st=r&&S.ms.sets.find(s=>s.id===r.dataset.mren);if(st)renameIn(li,st,()=>{renderMS();draw()})};
+$('msl').onclick=e=>{const r=e.target.closest('[data-mren]');if(r){const st=S.ms.sets.find(s=>s.id===r.dataset.mren);if(st)renameIn(r.closest('li'),st,()=>{renderMS();draw()});return}const b=e.target.closest('[data-mx]');if(!b)return;S.ms.sets=S.ms.sets.filter(s=>s.id!==b.dataset.mx);renderMS();draw();save()};
 $('msl').oninput=e=>{const id=e.target.dataset.mcol;if(!id)return;const st=S.ms.sets.find(s=>s.id===id);if(st){st.color=e.target.value;st.show=true;draw()}};
 $('msl').onchange=e=>{const t=e.target;if(t.dataset.mcol){renderMS();save();return}const st=S.ms.sets.find(s=>s.id===t.dataset.mshow);if(st){st.show=t.checked;renderMS();draw();save()}};
 for(const[id,k]of[['msarea','area'],['mseps','eps'],['msT','T'],['mslo','lo'],['mshi','hi'],['msWE','wE']])$(id).onchange=e=>{S.ms[k]=e.target.value.trim();renderMS();draw();save()};
