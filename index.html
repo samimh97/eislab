@@ -578,18 +578,21 @@ async function runFit(d0,startV,opt,status){
   const I=usedIdx(d),m=I.length*(opt.dt==='c'?2:1);
   if(m<=free.length)throw new Error('Too few points in the fit range for '+free.length+' free parameters');
   const res=makeRes(t,d,V,free,opt,links),x0=free.map(p=>p.log?Math.log(V[p.n]):V[p.n]);
-  // Restarts use a fixed seed, so the same data and starting values always give the same answer.
+  // Restarts use a seeded generator: the first fit is reproducible, and each further press of Fit (opt.seed) explores new starts.
   // Solutions whose χ² is within TIE of the lowest are equally good: keep the one closest to the starting values,
   // so each element keeps the role the starting values gave it (e.g. R1 stays on the high-frequency arc).
-  const rnd=mulberry(20260518),TIE=.01,dist=x=>x.reduce((a,q,j)=>{const p=free[j],u=p.log?q-x0[j]:(q-x0[j])/(Math.abs(x0[j])||1);return a+u*u},0);
+  const rnd=mulberry(20260518+(opt.seed|0)),SP=Math.log(10)*1.3*(opt.spread||1),TIE=.01,dist=x=>x.reduce((a,q,j)=>{const p=free[j],u=p.log?q-x0[j]:(q-x0[j])/(Math.abs(x0[j])||1);return a+u*u},0);
+  const nu0=m-free.length,r0=res(x0),S0=r0?r0.reduce((a,q)=>a+q*q,0):NaN;
+  const valsOf=x=>{const v={...V};free.forEach((p,j)=>v[p.n]=p.log?Math.exp(x[j]):x[j]);for(const[n,l]of links)v[n]=v[l];return v};
+  const tell=(txt,b)=>status&&status(`${txt} · ${tot} iterations · χ² ${isFinite(S0)?fmt(+(S0/nu0).toPrecision(3))+' → ':''}${b?fmt(+(b.S/nu0).toPrecision(4)):'–'}`,b?valsOf(b.x):null);
   let first=lm(res,x0,opt.it,free),tot=first?first.it:0,best=first;const cand=first?[first]:[];
   for(let k=0;k<opt.ms;k++){
-    status&&status(`Restart ${k+1} of ${opt.ms}…`);await tick();
+    tell(`Restart ${k+1} of ${opt.ms}`,best);await tick();
     const bx=k%2&&best?best.x:x0;
-    const xs=bx.map((q,j)=>{const p=free[j],u=rnd()*2-1;if(p.exp)return p.log?q+u*Math.log(1.4):q*(1+.3*u);return p.log?q+u*Math.log(10)*1.3:q*(1+.8*u)});
+    const xs=bx.map((q,j)=>{const p=free[j],u=rnd()*2-1;if(p.exp)return p.log?q+u*Math.log(1.4):q*(1+.3*u);return p.log?q+u*SP:q*(1+.8*u*(opt.spread||1))});
     const r=lm(res,xs,Math.min(opt.it,80),free);if(r){tot+=r.it;cand.push(r);if(!best||r.S<best.S)best=r}}
   let alt=null;
-  if(best&&opt.ms){status&&status('Refining the best result…');await tick();
+  if(best&&opt.ms){tell('Refining the best result',best);await tick();
     const ref=r=>{if(r===first&&r.S<=best.S*(1+TIE))return r;const q=lm(res,r.x,opt.it,free);if(q){tot+=q.it;return q.S<=r.S?q:r}return r};
     const ties=cand.filter(r=>r.S<=best.S*(1+TIE)).sort((a,b)=>dist(a.x)-dist(b.x));best=ref(ties[0]);
     // also refine the lowest-χ² candidate: it may beat the near one clearly once converged
@@ -605,7 +608,7 @@ async function runFit(d0,startV,opt,status){
   for(const[n,l]of links){vals[n]=vals[l];err[n]=err[l]}
   let rr=0;for(const i of I){const z=zt(t,TAU*d.f[i],vals),q=z[0]*z[0]+z[1]*z[1];rr+=((d.re[i]-z[0])**2+(d.im[i]-z[1])**2)/q}
   let altv=null;if(alt){altv={};free.forEach((p,j)=>{const x=alt.x[j];altv[p.n]=p.log?Math.exp(x):x});altv.chi2=alt.S/nu}
-  return{vals,err,lim,alt:altv,S:best.S,chi2:best.S/nu,nu,n:I.length,nf:free.length,it:tot,starts:opt.ms+1,rr:Math.sqrt(rr/I.length)*100,w:opt.w,dt:opt.dt,circuit:ser(t),norm:!!S.norm,area:areaOf(d0)}}
+  return{vals,err,lim,alt:altv,chi0:S0/nu,S:best.S,chi2:best.S/nu,nu,n:I.length,nf:free.length,it:tot,starts:opt.ms+1,rr:Math.sqrt(rr/I.length)*100,w:opt.w,dt:opt.dt,circuit:ser(t),norm:!!S.norm,area:areaOf(d0)}}
 
 /* ---------- Lin-KK (Schönleber 2014) ---------- */
 function linkk(d0,Mfix){
@@ -915,6 +918,16 @@ function resTraces(ctx){const d=cur(),T=[];if(!d)return T;const v=view(d),P=colo
     const fx=inc.map(i=>v.f[i]);T.push({x:fx,y:dr,name:'Δ′ real',...st(P[0],'circle')},{x:fx,y:di,name:'Δ″ imaginary',...st(c2,'diamond')})}}
   const k=kk[d.id];if(k&&mode==='kk')T.push({x:k.f,y:k.dr,name:'Δ′ real (KK)',...st(P[0],'circle')},{x:k.f,y:k.di,name:'Δ″ imaginary (KK)',...st('#0072B2','diamond')});
   return T}
+// Nyquist axes: both start at 0 (lower only if the data go negative), span the same length and share one tick spacing,
+// so with equal scaling the plot area is square and a semicircle looks like one.
+function niceStep(x){const e=10**Math.floor(Math.log10(x)),m=x/e;return(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*e}
+function nyqRange(T){const X=[],Y=[],LX=[],LY=[];
+  for(const t of T){if(!t.x||t.mode==='text')continue;const pts=/markers/.test(t.mode||'markers');t.x.forEach((v,i)=>{const w=t.y[i];if(isFinite(v)&&isFinite(w)){(pts?X:LX).push(v);(pts?Y:LY).push(w)}})}
+  if(!X.length){X.push(...LX);Y.push(...LY)}if(!X.length)return null;
+  const big=Math.max(...X.map(Math.abs),...Y.map(Math.abs))*1.25;for(let i=0;i<LX.length;i++)if(Math.abs(LX[i])<=big&&Math.abs(LY[i])<=big){X.push(LX[i]);Y.push(LY[i])}
+  const x0=Math.min(0,...X),y0=Math.min(0,...Y),span=Math.max(Math.max(...X)-x0,Math.max(...Y)-y0)*1.04||1,d=niceStep(span/6);
+  const lo=v=>v<0?Math.floor(v/d)*d:0,a=lo(x0),b=lo(y0),n=Math.ceil(Math.max(Math.max(...X)-a,Math.max(...Y)-b)*1.04/d);
+  return{x:[a,a+n*d],y:[b,b+n*d],d}}
 function figure(kind,ctx){
   if(kind==='ms')return msFigure(ctx);
   const zu=S.norm?'Ω·cm²':'Ω',T=[],L=S.sty.leg,fx=o=>AX(ctx,lab('Frequency','Hz'),{type:'log',exponentformat:'power',...o});
@@ -931,7 +944,7 @@ function figure(kind,ctx){
   const m=ctx.exp?{l:6,r:6,t:L==='above'?ctx.fs*2.4:6,b:6}:{l:14,r:14,t:L==='above'?36:12,b:12};
   const lay={paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:'#000'},margin:m,showlegend:L!=='none'&&T.some(t=>t.showlegend!==false),legend:legend(ctx),hovermode:'closest',uirevision:kind+(S.cur||'')+S.norm};
   const lz={type:'log',exponentformat:'power'};
-  if(kind==='nyq')Object.assign(lay,{xaxis:AX(ctx,lab('Z′',zu)),yaxis:AX(ctx,lab('−Z″',zu),{scaleanchor:'x',scaleratio:1})});
+  if(kind==='nyq'){const q=nyqRange(T);Object.assign(lay,{xaxis:AX(ctx,lab('Z′',zu),{constrain:'domain',...(q?{range:q.x,dtick:q.d,tick0:0,autorange:false}:{})}),yaxis:AX(ctx,lab('−Z″',zu),{scaleanchor:'x',scaleratio:1,constrain:'domain',...(q?{range:q.y,dtick:q.d,tick0:0,autorange:false}:{})})})}
   if(kind==='mod')Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('|Z|',zu),lz)});
   if(kind==='ph')Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('−Phase','°'))});
   if(kind==='bode2')Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('|Z|',zu)+' ●',{...lz,mirror:false}),yaxis2:AX(ctx,lab('−Phase','°')+' ○',{overlaying:'y',side:'right',mirror:false,showgrid:false})});
@@ -1087,10 +1100,17 @@ function route(){VIEW=location.hash==='#mott-schottky'?'ms':'eis';const ms=VIEW=
 /* ---------- actions ---------- */
 async function doFit(){
   const d=cur();if(!d)return note('Add a dataset first','fstat');if(busy)return;busy=true;$('fit').disabled=$('fitall').disabled=true;
-  const t0=performance.now();note('Fitting…','fstat');await tick();
-  try{const F=await runFit(d,null,S.opt,s=>note(s,'fstat'));push();d.fit=F;for(const n in F.vals)if(isFree(S.par[n]))S.par[n].v=F.vals[n];
-    note(`Fit done in ${((performance.now()-t0)/1000).toFixed(2)} s.`,'fstat')}
-  catch(e){note(e.message,'fstat')}
+  const t0=performance.now();note('Fitting…','fstat');await tick();push();
+  // Each press searches again from the current values with new restarts; when a press finds nothing better, the next one searches wider.
+  const prev=fitOf(d),keep=vals(),again=!!prev&&Object.keys(prev.vals).every(k=>!isFree(S.par[k])||Math.abs(keep[k]/prev.vals[k]-1)<1e-6),n=d.press=(d.press||0)+1;
+  if(!again)d.stale=0;const spread=1+.6*Math.min(d.stale||0,5);
+  try{const F=await runFit(d,null,{...S.opt,seed:again?n:0,spread},(s,v)=>{note(s,'fstat');if(v){for(const k in v)if(isFree(S.par[k]))S.par[k].v=v[k];draw()}});
+    const better=!prev||F.chi2<prev.chi2*(1-1e-6),sec=((performance.now()-t0)/1000).toFixed(2);
+    if(again&&!better){d.stale=(d.stale||0)+1;for(const k in keep)if(S.par[k])S.par[k].v=keep[k];
+      note(`No better solution found: χ² stays ${fmt(+prev.chi2.toPrecision(4))} after ${F.it} iterations over ${F.starts} starts (${sec} s). Press Fit again to search a wider range (next search ×${(1+.6*Math.min(d.stale,5)).toFixed(1)}), or change the starting values, circuit or frequency range.`,'fstat')}
+    else{d.stale=0;d.fit=F;for(const k in F.vals)if(isFree(S.par[k]))S.par[k].v=F.vals[k];
+      note(`Fit done: χ² ${isFinite(F.chi0)?fmt(+F.chi0.toPrecision(3))+' → ':''}${fmt(+F.chi2.toPrecision(4))} in ${F.it} iterations over ${F.starts} starts (${sec} s).${again?' Improved on the previous fit.':prev&&F.chi2>prev.chi2*1.01?` Higher than the previous fit (${fmt(+prev.chi2.toPrecision(4))}); Undo brings that back.`:' Press Fit again to keep searching.'}`,'fstat')}}
+  catch(e){for(const k in keep)if(S.par[k])S.par[k].v=keep[k];note(e.message,'fstat')}
   busy=false;$('fit').disabled=$('fitall').disabled=false;renderAll()}
 async function doFitAll(){
   if(!S.ds.length||busy)return;busy=true;$('fit').disabled=$('fitall').disabled=true;push();
