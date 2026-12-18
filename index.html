@@ -45,6 +45,7 @@ p{margin:0 0 10px}
 .btn.pri{background:var(--acc);color:#111;border-color:#111;min-width:110px}
 .btn.dark{background:var(--ink);color:var(--bg)}
 .btn.sm{min-height:36px;padding:4px 10px;font-size:14px}
+.cpk{display:flex;gap:6px;align-items:center}.cpk input[type=color]{flex:1;min-width:0}.cpk .btn{min-height:36px}
 .btn:disabled{opacity:.5;cursor:default}
 input,select,textarea{font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--ln);border-radius:6px;background:var(--bg)}
 textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
@@ -268,6 +269,8 @@ code{overflow-wrap:anywhere;font-size:14px}
         <label class="f">Font size (pt)<input id="fsz" type="number" min="4" max="40" step="0.5" inputmode="decimal"></label>
         <label class="f">Axis title size (pt)<input id="asz" type="number" min="3" max="40" step="0.5" inputmode="decimal" title="Size of the axis titles; empty = same as the font size"></label>
         <label class="f">Tick label size (pt)<input id="tsz" type="number" min="3" max="40" step="0.5" inputmode="decimal" title="Size of the numbers on the axes; empty = same as the font size"></label>
+        <label class="f">Legend size (pt)<input id="lsz" type="number" min="3" max="40" step="0.5" inputmode="decimal" title="Size of the legend text; empty = slightly smaller than the font size"></label>
+        <label class="f">Annotation size (pt)<input id="nsz" type="number" min="3" max="40" step="0.5" inputmode="decimal" title="Frequency labels and the fit results written on the figure; empty = smaller than the font size"></label>
         <label class="f">Marker size (pt)<input id="msz" type="number" min="1" max="30" step="0.5" inputmode="decimal"></label>
         <label class="f">Line width (pt)<input id="lwz" type="number" min="0.25" max="10" step="0.25" inputmode="decimal"></label>
       </div>
@@ -277,6 +280,9 @@ code{overflow-wrap:anywhere;font-size:14px}
         <label class="f">Fit line colour<input type="color" id="fitc"></label>
         <label class="f">Fit line style<select id="fitd"><option value="solid">Solid</option><option value="dash">Dashed</option><option value="dot">Dotted</option><option value="dashdot">Dash-dot</option></select></label>
       </div>
+      <h3>Text and axis colours</h3>
+      <p class="mut">“Auto” follows the text colour. Frequency labels on auto keep each sample’s colour.</p>
+      <div class="grid2" id="tcols"></div>
       <div class="bar"><button class="btn sm" id="rcol">Reset all colours</button></div>
       <h3>Axes</h3>
       <div class="grid2">
@@ -659,7 +665,7 @@ function linkk(d0,Mfix){
 /* ---------- state ---------- */
 const KEY='eislab.v1';
 const S={ds:[],cur:null,circuit:'',par:{},opt:{w:'cmod',dt:'c',it:300,ms:10},sel:null,chain:true,norm:false,lib:[],
-  sty:{p:'screen',pal:'classic',mk:'filled',leg:'tr',un:'slash',grid:true,ofit:true,dpi:600,bv:'bode2',fam:'',fsz:null,asz:null,tsz:null,msz:null,lwz:null,fitc:'',fitd:'solid',flab:'off',flpos:'top right',flall:false}};
+  sty:{p:'screen',pal:'classic',mk:'filled',leg:'tr',un:'slash',grid:true,ofit:true,dpi:600,bv:'bode2',fam:'',fsz:null,asz:null,tsz:null,msz:null,lwz:null,fitc:'',lsz:null,nsz:null,cTxt:'',cAx:'',cTk:'',cLg:'',cAn:'',cLn:'',fitd:'solid',flab:'off',flpos:'top right',flall:false}};
 let tree=null,plist=[],hist=[],pend=[],kk={},busy=false,DL=null,SL=null,libCur='';
 try{window.claude?.use?.('downloads')?.then(x=>{DL=x},()=>{})}catch(e){}
 const cur=()=>S.ds.find(d=>d.id===S.cur)||null;
@@ -893,7 +899,9 @@ function renderOpt(){$('wt').value=S.opt.w;$('dt').value=S.opt.dt;$('it').value=
   $('sty').value=y.p;$('pal').value=y.pal;$('mk').value=y.mk;$('leg').value=y.leg;$('un').value=y.un;$('dpi').value=String(y.dpi);$('grid').checked=y.grid;$('ofit').checked=y.ofit;$('bview').value=y.bv;
   const st=STY[y.p]||STY.screen,pt=ptOf(st),ff=y.fam||st.ff;$('fam').value=y.fam||'';$('fitd').value=y.fitd||'solid';$('flab').value=y.flab||'off';$('flpos').value=y.flpos||'top right';$('flall').checked=!!y.flall;
   $('fitc').value=y.fitc||fitCol();
-  for(const[k,d]of[['fsz',st.pt],['asz',pt],['tsz',pt],['msz',.5*pt],['lwz',.15*pt]]){$(k).placeholder=String(+d.toFixed(2));if(document.activeElement!==$(k))$(k).value=num(y[k])!=null?y[k]:''}
+  {const C=tcolOf();if(!$('tcols').children.length)$('tcols').innerHTML=TCOL.map(([k,n])=>`<label class="f">${n}<span class="cpk"><input type="color" data-tc="${k}"><button type="button" class="btn sm" data-tca="${k}" title="Back to automatic">auto</button></span></label>`).join('');
+   for(const[k]of TCOL){$('tcols').querySelector(`[data-tc="${k}"]`).value=C[k];const b=$('tcols').querySelector(`[data-tca="${k}"]`);b.disabled=!y[k];b.textContent=y[k]?'auto':'(auto)'}}
+  for(const[k,d]of[['fsz',st.pt],['asz',pt],['tsz',pt],['lsz',.95*pt],['nsz',.85*pt],['msz',.5*pt],['lwz',.15*pt]]){$(k).placeholder=String(+d.toFixed(2));if(document.activeElement!==$(k))$(k).value=num(y[k])!=null?y[k]:''}
   $('stysum').textContent=st.w?`Exports at ${(st.w/10).toFixed(st.w%10?2:1)} cm wide, ${ff} ${pt} pt text, PNG at ${y.dpi} dpi or vector SVG.`:`Exports at 1000 px wide (PNG at 2× resolution) or vector SVG, ${ff} text.`+' PNG export uses fonts installed on this computer.'}
 function renderAll(){renderAx();renderData();renderCircuit();renderPar();renderRes();renderKK();renderBatch();renderOpt();if(S.ms)renderMS();draw();save()}
 
@@ -916,7 +924,10 @@ const FALL=f=>/Times|Cambria|Georgia/.test(f)?'serif':/Courier/.test(f)?'monospa
 const fontOf=st=>S.sty.fam?`"${S.sty.fam}", ${FALL(S.sty.fam)}`:st.font;
 const ptOf=st=>num(S.sty.fsz)||st.pt;
 function ctxOf(exp){const st=STY[S.sty.p]||STY.screen,pt=ptOf(st),k=exp&&st.w?96/72:1.6; // on screen the plots are about 1.6× print size
-  return{exp,st,font:fontOf(st),fs:pt*k,ts:(num(S.sty.tsz)||pt)*k,as:(num(S.sty.asz)||pt)*k,ms:(num(S.sty.msz)||.5*pt)*k,lw:(num(S.sty.lwz)||.15*pt)*k,axw:Math.max(.8,.09*pt*k)}}
+  return{exp,st,font:fontOf(st),fs:pt*k,ts:(num(S.sty.tsz)||pt)*k,as:(num(S.sty.asz)||pt)*k,ls:(num(S.sty.lsz)||.95*pt)*k,ns:(num(S.sty.nsz)||.85*pt)*k,...tcolOf(),ms:(num(S.sty.msz)||.5*pt)*k,lw:(num(S.sty.lwz)||.15*pt)*k,axw:Math.max(.8,.09*pt*k)}}
+// Text and axis colours: an empty setting follows the text colour (axis lines default to black).
+const TCOL=[['cTxt','Text (everything)'],['cAx','Axis titles'],['cTk','Tick labels'],['cLg','Legend'],['cAn','Annotations'],['cLn','Axis lines and ticks']];
+function tcolOf(){const y=S.sty,t=y.cTxt||'#000000';return{cTxt:t,cAx:y.cAx||t,cTk:y.cTk||t,cLg:y.cLg||t,cAn:y.cAn||t,cLn:y.cLn||'#000000'}}
 const flab=f=>{const u=[[1e6,'MHz'],[1e3,'kHz'],[1,'Hz'],[1e-3,'mHz'],[1e-6,'µHz']].find(([v])=>f>=v*.9995)||[1e-6,'µHz'];return String(+(f/u[0]).toPrecision(3))+' '+u[1]};
 function labIdx(s){const m=S.sty.flab,I=s.inc;if(m==='off')return[];if(m==='n5'||m==='n10'){const N=m==='n5'?5:10;return I.filter((_,k)=>k%N===0)}
   const o=[];const lf=I.map(i=>Math.log10(s.x.f[i]));const lo=Math.ceil(Math.min(...lf)-.05),hi=Math.floor(Math.max(...lf)+.05);
@@ -960,8 +971,8 @@ function renderAx(){const k=axK,M=AXMAP[k],o=(S.sty.ax||{})[k]||{};$('axk').valu
   for(const e of document.querySelectorAll('.ax2'))e.classList.toggle('hide',!M.y2);
   for(const[id,f]of[['axxl','xl'],['axyl','yl'],['axy2l','y2l'],['axx0','x0'],['axx1','x1'],['axy0','y0'],['axy1','y1'],['axy20','y20'],['axy21','y21']])if(document.activeElement!==$(id))$(id).value=o[f]??''}
 const lab=(a,u)=>S.sty.un==='paren'?`${a} (${u})`:`${a} / ${u}`;
-function AX(ctx,title,o){const st=ctx.st;return{title:{text:title,standoff:ctx.exp?3:8,font:{size:ctx.as||ctx.fs}},showline:true,linecolor:'#000',linewidth:ctx.axw,mirror:st.mirror?(st.ticks==='inside'?'ticks':'all'):false,ticks:st.ticks,ticklen:ctx.exp?Math.round(ctx.fs*.4):5,tickwidth:ctx.axw,tickcolor:'#000',tickfont:{size:ctx.ts||ctx.fs},showgrid:S.sty.grid,gridcolor:'#e6e6e2',zeroline:false,automargin:true,...o}}
-function legend(ctx){const L=S.sty.leg,f={size:ctx.fs*.95};if(L==='above')return{orientation:'h',x:0,y:1.02,yanchor:'bottom',font:f,bgcolor:'rgba(0,0,0,0)'};
+function AX(ctx,title,o){const st=ctx.st;return{title:{text:title,standoff:ctx.exp?3:8,font:{size:ctx.as||ctx.fs,color:ctx.cAx}},showline:true,linecolor:ctx.cLn,linewidth:ctx.axw,mirror:st.mirror?(st.ticks==='inside'?'ticks':'all'):false,ticks:st.ticks,ticklen:ctx.exp?Math.round(ctx.fs*.4):5,tickwidth:ctx.axw,tickcolor:ctx.cLn,tickfont:{size:ctx.ts||ctx.fs,color:ctx.cTk},showgrid:S.sty.grid,gridcolor:'#e6e6e2',zeroline:false,automargin:true,...o}}
+function legend(ctx){const L=S.sty.leg,f={size:ctx.ls,color:ctx.cLg};if(L==='above')return{orientation:'h',x:0,y:1.02,yanchor:'bottom',font:f,bgcolor:'rgba(0,0,0,0)'};
   return{x:L==='tl'?.02:.98,xanchor:L==='tl'?'left':'right',y:.98,yanchor:'top',font:f,bgcolor:'rgba(255,255,255,.85)'}}
 function resTraces(ctx){const d=cur(),T=[];if(!d)return T;const v=view(d),P=colorsFor(2),c2=fitCol(),mode=$('resm').value;
   const st=(c,s)=>({mode:'lines+markers',marker:{size:ctx.ms*.75,color:c,symbol:s},line:{color:c,width:ctx.lw*.5}});
@@ -986,14 +997,14 @@ function figure(kind,ctx){
   if(kind==='res')T.push(...resTraces(ctx));
   else for(const s of series()){const v=s.v,f=s.x.f;
     if(kind==='nyq'){pair(T,s,ctx,i=>[v.re[i],-v.im[i]],z=>[z[0],-z[1]]);
-      if(s.isc||S.sty.flall){const J=labIdx(s);if(J.length)T.push({x:J.map(i=>v.re[i]),y:J.map(i=>-v.im[i]),text:J.map(i=>flab(s.x.f[i])),mode:'text',textposition:S.sty.flpos,textfont:{size:ctx.fs*.85,color:s.c,family:ctx.font},showlegend:false,hoverinfo:'skip',cliponaxis:false})}}
+      if(s.isc||S.sty.flall){const J=labIdx(s);if(J.length)T.push({x:J.map(i=>v.re[i]),y:J.map(i=>-v.im[i]),text:J.map(i=>flab(s.x.f[i])),mode:'text',textposition:S.sty.flpos,textfont:{size:ctx.ns,color:S.sty.cAn||s.c,family:ctx.font},showlegend:false,hoverinfo:'skip',cliponaxis:false})}}
     if(kind==='mod'||kind==='bode2'||kind==='stack')pair(T,s,ctx,i=>[f[i],MZ(v.re[i],v.im[i])],(z,fr)=>[fr,MZ(z[0],z[1])]);
     if(kind==='ph')pair(T,s,ctx,i=>[f[i],PH(v.re[i],v.im[i])],(z,fr)=>[fr,PH(z[0],z[1])]);
     if(kind==='bode2')pair(T,s,ctx,i=>[f[i],PH(v.re[i],v.im[i])],(z,fr)=>[fr,PH(z[0],z[1])],{yaxis:'y2'},{nolegend:true,open:true,dash:'dot'});
     if(kind==='stack')pair(T,s,ctx,i=>[f[i],PH(v.re[i],v.im[i])],(z,fr)=>[fr,PH(z[0],z[1])],{xaxis:'x2',yaxis:'y2'},{nolegend:true});
     if(kind==='reim'){pair(T,s,ctx,i=>[f[i],v.re[i]],(z,fr)=>[fr,z[0]]);pair(T,s,ctx,i=>[f[i],-v.im[i]],(z,fr)=>[fr,-z[1]],{xaxis:'x2',yaxis:'y2'},{nolegend:true})}}
   const m=ctx.exp?{l:6,r:6,t:L==='above'?ctx.fs*2.4:6,b:6}:{l:14,r:14,t:L==='above'?36:12,b:12};
-  const lay={paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:'#000'},margin:m,showlegend:L!=='none'&&T.some(t=>t.showlegend!==false),legend:legend(ctx),hovermode:'closest',uirevision:kind+(S.cur||'')+S.norm};
+  const lay={paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:ctx.cTxt},margin:m,showlegend:L!=='none'&&T.some(t=>t.showlegend!==false),legend:legend(ctx),hovermode:'closest',uirevision:kind+(S.cur||'')+S.norm};
   const lz={type:'log',exponentformat:'power'};
   if(kind==='nyq'){const q=nyqRange(T);Object.assign(lay,{xaxis:AX(ctx,lab('Z′',zu),{constrain:'domain',...(q?{range:q.x,dtick:q.d,tick0:0,autorange:false}:{})}),yaxis:AX(ctx,lab('−Z″',zu),{scaleanchor:'x',scaleratio:1,constrain:'domain',...(q?{range:q.y,dtick:q.d,tick0:0,autorange:false}:{})})})}
   if(kind==='mod')Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('|Z|',zu),lz)});
@@ -1085,7 +1096,7 @@ const sci=(v,html)=>{const [m,e]=v.toExponential(2).split('e');return html?`${m}
 function msAnn(L,ctx){if(S.ms.ann===false)return[];const R=L.map(st=>({st,a:msAn(st)})).filter(r=>r.a.ok);if(!R.length)return[];
   const left=R.every(r=>r.a.m>0),one=R.length===1;
   const txt=R.map(({st,a})=>(one?'':`${esc(st.name.replace(/^Example: /,''))}: `)+`E<sub>fb</sub> = ${a.Efb.toFixed(3).replace('-','−')} V`+(a.N?`, N = ${sci(a.N,true)} cm<sup>−3</sup>`:'')+`, R² = ${a.r2.toFixed(4)}`).join('<br>');
-  return[{text:txt,xref:'paper',yref:'paper',x:left?.02:.98,y:.98,xanchor:left?'left':'right',yanchor:'top',align:'left',showarrow:false,font:{family:ctx.font,size:ctx.fs*.85,color:'#000'},bgcolor:'rgba(255,255,255,.85)'}]}
+  return[{text:txt,xref:'paper',yref:'paper',x:left?.02:.98,y:.98,xanchor:left?'left':'right',yanchor:'top',align:'left',showarrow:false,font:{family:ctx.font,size:ctx.ns,color:ctx.cAn},bgcolor:'rgba(255,255,255,.85)'}]}
 function msFigure(ctx){
   const T=[],L=msShown(),C=colorsFor(L.length);
   L.forEach((st,k)=>{const a=msAn(st),c=st.color||C[k],sy=SYM[k%SYM.length],inI=new Set(a.I),on=[],off=[];a.x.forEach((_,i)=>(inI.has(i)?on:off).push(i));
@@ -1093,7 +1104,7 @@ function msFigure(ctx){
     if(on.length)T.push(pts(on,S.sty.mk==='open',true));if(off.length)T.push(pts(off,true,!on.length));
     if(a.ok){const xs=msLineX(a);T.push({x:xs,y:xs.map(v=>a.m*v+a.b),mode:'lines',name:(L.length===1?'Linear fit':st.name+' fit')+`, E<sub>fb</sub> = ${fmt(+a.Efb.toFixed(3))} V`,legendgroup:st.id,line:{color:L.length===1?(S.sty.fitc||fitCol()):c,width:ctx.lw,dash:S.sty.fitd||'solid'},hoverinfo:'skip'})}});
   const Lg=S.sty.leg,m=ctx.exp?{l:6,r:6,t:Lg==='above'?ctx.fs*2.4:6,b:6}:{l:14,r:14,t:Lg==='above'?36:12,b:12};
-  return{data:T,layout:{paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:'#000'},margin:m,showlegend:Lg!=='none'&&T.length>0,legend:legend(ctx),hovermode:'closest',uirevision:'ms'+msScale(),
+  return{data:T,layout:{paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:ctx.cTxt},margin:m,showlegend:Lg!=='none'&&T.length>0,legend:legend(ctx),hovermode:'closest',uirevision:'ms'+msScale(),
     xaxis:AX(ctx,lab('E','V vs '+msScale())),yaxis:AX(ctx,lab('C⁻²','cm⁴ F⁻²'),{exponentformat:'power',rangemode:'tozero'}),
     annotations:T.length?msAnn(L,ctx):[{text:'Add Mott–Schottky data',showarrow:false,xref:'paper',yref:'paper',x:.5,y:.5,font:{color:'#5b5b57'}}]}}}
 function renderMSRes(){
@@ -1230,13 +1241,19 @@ async function saveFile(name,data,type){const blob=data instanceof Blob?data:new
   if(DL){try{await DL.save({filename:name,data:blob});note('Saved '+name)}catch(e){note('Download not completed: '+(e&&e.message||e))}return}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);note('Saving '+name+'. If nothing downloads here, use the Copy buttons.')}catch(e){note('Downloads are blocked here; use the Copy buttons.')}}
 const RAT={nyq:.9,bode2:.72,mod:.72,ph:.72,stack:1.15,reim:1.15,res:.62,ms:.78};
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return b=>{let c=~0;for(const x of b)c=t[(c^x)&255]^(c>>>8);return~c>>>0}})();
+// Writes the resolution into the PNG (pHYs chunk), so Word and layout programs place it at the journal size.
+function pngDpi(a,dpi){const ppm=Math.round(dpi/0.0254),c=new Uint8Array(21),dv=new DataView(c.buffer);dv.setUint32(0,9);c.set([112,72,89,115],4);dv.setUint32(8,ppm);dv.setUint32(12,ppm);c[16]=1;dv.setUint32(17,CRC(c.subarray(4,17)));
+  const o=new Uint8Array(a.length+21);o.set(a.subarray(0,33));o.set(c,33);o.set(a.subarray(33),54);return o}
+// Gives the SVG its printed size in mm, so Illustrator (which reads px as pt) and Inkscape both open it at the column width.
+function svgMM(t,wm,hm,w,h){const r=v=>+v.toFixed(2);return t.replace(/<svg\b[^>]*>/,tag=>{let g=tag.replace(/\swidth="[^"]*"/,` width="${r(wm)}mm"`).replace(/\sheight="[^"]*"/,` height="${r(hm)}mm"`);if(!/viewBox=/.test(g))g=g.replace(/^<svg/,`<svg viewBox="0 0 ${w} ${h}"`);return g})}
 async function saveFig(kind,which=$('which').value){if(!window.Plotly)return note('The plotting library did not load');
   const ctx=ctxOf(true),st=ctx.st,F=figure(which,ctx);
   const w=st.w?Math.round(st.w/25.4*96):1000,h=Math.round(w*RAT[which]),scale=st.w?S.sty.dpi/96:2;
   try{const url=await Plotly.toImage(F,{format:kind,width:w,height:h,scale:kind==='png'?scale:1});const body=url.slice(url.indexOf(',')+1);
     const nm=(which==='ms'?'mott-schottky':(shown().length>1?'samples':cur()?.name)||'eis').replace(/[^\w.-]+/g,'_')+'-'+which+(st.w?'-'+S.sty.p:'')+'.'+kind;
-    if(kind==='svg')await saveFile(nm,url.includes(';base64,')?atob(body):decodeURIComponent(body),'image/svg+xml');
-    else{const b=atob(body),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);await saveFile(nm,new Blob([u],{type:'image/png'}))}}
+    if(kind==='svg'){let t=url.includes(';base64,')?atob(body):decodeURIComponent(body);if(st.w)t=svgMM(t,st.w,st.w*RAT[which],w,h);await saveFile(nm,t,'image/svg+xml')}
+    else{const b=atob(body);let u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);if(st.w)u=pngDpi(u,S.sty.dpi);await saveFile(nm,new Blob([u],{type:'image/png'}))}}
   catch(e){note('Could not render the figure: '+e.message)}}
 
 /* ---------- events ---------- */
@@ -1310,9 +1327,12 @@ for(const k of['sty','pal','mk','leg','un','dpi'])$(k).onchange=e=>{const v=e.ta
   if(k==='sty')S.sty.grid=v==='screen';renderData();renderOpt();draw();save()};
 for(const k of['grid','ofit','flall'])$(k).onchange=e=>{S.sty[k]=e.target.checked;draw();save()};
 for(const k of['fam','fitd','flab','flpos'])$(k).onchange=e=>{S.sty[k]=e.target.value;renderOpt();draw();save()};
-for(const k of['fsz','asz','tsz','msz','lwz'])$(k).onchange=e=>{const v=num(e.target.value);S.sty[k]=v!=null&&v>0?v:null;renderOpt();draw();save()};
+for(const k of['fsz','asz','tsz','lsz','nsz','msz','lwz'])$(k).onchange=e=>{const v=num(e.target.value);S.sty[k]=v!=null&&v>0?v:null;renderOpt();draw();save()};
 $('fitc').oninput=e=>{S.sty.fitc=e.target.value;draw()};$('fitc').onchange=()=>save();
-$('rcol').onclick=()=>{S.sty.fitc='';for(const d of S.ds)delete d.color;renderData();renderOpt();draw();save()};
+$('tcols').addEventListener('input',e=>{const k=e.target.dataset.tc;if(!k)return;S.sty[k]=e.target.value;draw()});
+$('tcols').addEventListener('change',e=>{if(e.target.dataset.tc){renderOpt();save()}});
+$('tcols').addEventListener('click',e=>{const k=e.target.dataset.tca;if(!k)return;S.sty[k]='';renderOpt();draw();save()});
+$('rcol').onclick=()=>{S.sty.fitc='';for(const[k]of TCOL)S.sty[k]='';for(const d of S.ds)delete d.color;renderData();renderOpt();draw();save()};
 $('bbox').onclick=e=>{if(e.target.id==='cbat')copy(tsvBatch(),'Results table')};
 $('png').onclick=()=>saveFig('png');$('svg').onclick=()=>saveFig('svg');
 $('tab-eis').onclick=()=>{location.hash='eis';route()};$('tab-ms').onclick=()=>{location.hash='mott-schottky';route()};
