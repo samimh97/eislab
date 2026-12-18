@@ -266,6 +266,7 @@ code{overflow-wrap:anywhere;font-size:14px}
       <div class="grid2">
         <label class="f">Font<select id="fam"><option value="">Style default</option><option>Arial</option><option>Helvetica</option><option>Calibri</option><option>Verdana</option><option>Times New Roman</option><option>Cambria</option><option>Georgia</option><option>Courier New</option><option>Hanken Grotesk</option></select></label>
         <label class="f">Font size (pt)<input id="fsz" type="number" min="4" max="40" step="0.5" inputmode="decimal"></label>
+        <label class="f">Axis title size (pt)<input id="asz" type="number" min="3" max="40" step="0.5" inputmode="decimal" title="Size of the axis titles; empty = same as the font size"></label>
         <label class="f">Tick label size (pt)<input id="tsz" type="number" min="3" max="40" step="0.5" inputmode="decimal" title="Size of the numbers on the axes; empty = same as the font size"></label>
         <label class="f">Marker size (pt)<input id="msz" type="number" min="1" max="30" step="0.5" inputmode="decimal"></label>
         <label class="f">Line width (pt)<input id="lwz" type="number" min="0.25" max="10" step="0.25" inputmode="decimal"></label>
@@ -658,7 +659,7 @@ function linkk(d0,Mfix){
 /* ---------- state ---------- */
 const KEY='eislab.v1';
 const S={ds:[],cur:null,circuit:'',par:{},opt:{w:'cmod',dt:'c',it:300,ms:10},sel:null,chain:true,norm:false,lib:[],
-  sty:{p:'screen',pal:'classic',mk:'filled',leg:'tr',un:'slash',grid:true,ofit:true,dpi:600,bv:'bode2',fam:'',fsz:null,tsz:null,msz:null,lwz:null,fitc:'',fitd:'solid',flab:'off',flpos:'top right',flall:false}};
+  sty:{p:'screen',pal:'classic',mk:'filled',leg:'tr',un:'slash',grid:true,ofit:true,dpi:600,bv:'bode2',fam:'',fsz:null,asz:null,tsz:null,msz:null,lwz:null,fitc:'',fitd:'solid',flab:'off',flpos:'top right',flall:false}};
 let tree=null,plist=[],hist=[],pend=[],kk={},busy=false,DL=null,SL=null,libCur='';
 try{window.claude?.use?.('downloads')?.then(x=>{DL=x},()=>{})}catch(e){}
 const cur=()=>S.ds.find(d=>d.id===S.cur)||null;
@@ -892,7 +893,7 @@ function renderOpt(){$('wt').value=S.opt.w;$('dt').value=S.opt.dt;$('it').value=
   $('sty').value=y.p;$('pal').value=y.pal;$('mk').value=y.mk;$('leg').value=y.leg;$('un').value=y.un;$('dpi').value=String(y.dpi);$('grid').checked=y.grid;$('ofit').checked=y.ofit;$('bview').value=y.bv;
   const st=STY[y.p]||STY.screen,pt=ptOf(st),ff=y.fam||st.ff;$('fam').value=y.fam||'';$('fitd').value=y.fitd||'solid';$('flab').value=y.flab||'off';$('flpos').value=y.flpos||'top right';$('flall').checked=!!y.flall;
   $('fitc').value=y.fitc||fitCol();
-  for(const[k,d]of[['fsz',st.pt],['tsz',pt],['msz',.5*pt],['lwz',.15*pt]]){$(k).placeholder=String(+d.toFixed(2));if(document.activeElement!==$(k))$(k).value=num(y[k])!=null?y[k]:''}
+  for(const[k,d]of[['fsz',st.pt],['asz',pt],['tsz',pt],['msz',.5*pt],['lwz',.15*pt]]){$(k).placeholder=String(+d.toFixed(2));if(document.activeElement!==$(k))$(k).value=num(y[k])!=null?y[k]:''}
   $('stysum').textContent=st.w?`Exports at ${(st.w/10).toFixed(st.w%10?2:1)} cm wide, ${ff} ${pt} pt text, PNG at ${y.dpi} dpi or vector SVG.`:`Exports at 1000 px wide (PNG at 2× resolution) or vector SVG, ${ff} text.`+' PNG export uses fonts installed on this computer.'}
 function renderAll(){renderAx();renderData();renderCircuit();renderPar();renderRes();renderKK();renderBatch();renderOpt();if(S.ms)renderMS();draw();save()}
 
@@ -915,7 +916,7 @@ const FALL=f=>/Times|Cambria|Georgia/.test(f)?'serif':/Courier/.test(f)?'monospa
 const fontOf=st=>S.sty.fam?`"${S.sty.fam}", ${FALL(S.sty.fam)}`:st.font;
 const ptOf=st=>num(S.sty.fsz)||st.pt;
 function ctxOf(exp){const st=STY[S.sty.p]||STY.screen,pt=ptOf(st),k=exp&&st.w?96/72:1.6; // on screen the plots are about 1.6× print size
-  return{exp,st,font:fontOf(st),fs:pt*k,ts:(num(S.sty.tsz)||pt)*k,ms:(num(S.sty.msz)||.5*pt)*k,lw:(num(S.sty.lwz)||.15*pt)*k,axw:Math.max(.8,.09*pt*k)}}
+  return{exp,st,font:fontOf(st),fs:pt*k,ts:(num(S.sty.tsz)||pt)*k,as:(num(S.sty.asz)||pt)*k,ms:(num(S.sty.msz)||.5*pt)*k,lw:(num(S.sty.lwz)||.15*pt)*k,axw:Math.max(.8,.09*pt*k)}}
 const flab=f=>{const u=[[1e6,'MHz'],[1e3,'kHz'],[1,'Hz'],[1e-3,'mHz'],[1e-6,'µHz']].find(([v])=>f>=v*.9995)||[1e-6,'µHz'];return String(+(f/u[0]).toPrecision(3))+' '+u[1]};
 function labIdx(s){const m=S.sty.flab,I=s.inc;if(m==='off')return[];if(m==='n5'||m==='n10'){const N=m==='n5'?5:10;return I.filter((_,k)=>k%N===0)}
   const o=[];const lf=I.map(i=>Math.log10(s.x.f[i]));const lo=Math.ceil(Math.min(...lf)-.05),hi=Math.floor(Math.max(...lf)+.05);
@@ -959,7 +960,7 @@ function renderAx(){const k=axK,M=AXMAP[k],o=(S.sty.ax||{})[k]||{};$('axk').valu
   for(const e of document.querySelectorAll('.ax2'))e.classList.toggle('hide',!M.y2);
   for(const[id,f]of[['axxl','xl'],['axyl','yl'],['axy2l','y2l'],['axx0','x0'],['axx1','x1'],['axy0','y0'],['axy1','y1'],['axy20','y20'],['axy21','y21']])if(document.activeElement!==$(id))$(id).value=o[f]??''}
 const lab=(a,u)=>S.sty.un==='paren'?`${a} (${u})`:`${a} / ${u}`;
-function AX(ctx,title,o){const st=ctx.st;return{title:{text:title,standoff:ctx.exp?3:8},showline:true,linecolor:'#000',linewidth:ctx.axw,mirror:st.mirror?(st.ticks==='inside'?'ticks':'all'):false,ticks:st.ticks,ticklen:ctx.exp?Math.round(ctx.fs*.4):5,tickwidth:ctx.axw,tickcolor:'#000',tickfont:{size:ctx.ts||ctx.fs},showgrid:S.sty.grid,gridcolor:'#e6e6e2',zeroline:false,automargin:true,...o}}
+function AX(ctx,title,o){const st=ctx.st;return{title:{text:title,standoff:ctx.exp?3:8,font:{size:ctx.as||ctx.fs}},showline:true,linecolor:'#000',linewidth:ctx.axw,mirror:st.mirror?(st.ticks==='inside'?'ticks':'all'):false,ticks:st.ticks,ticklen:ctx.exp?Math.round(ctx.fs*.4):5,tickwidth:ctx.axw,tickcolor:'#000',tickfont:{size:ctx.ts||ctx.fs},showgrid:S.sty.grid,gridcolor:'#e6e6e2',zeroline:false,automargin:true,...o}}
 function legend(ctx){const L=S.sty.leg,f={size:ctx.fs*.95};if(L==='above')return{orientation:'h',x:0,y:1.02,yanchor:'bottom',font:f,bgcolor:'rgba(0,0,0,0)'};
   return{x:L==='tl'?.02:.98,xanchor:L==='tl'?'left':'right',y:.98,yanchor:'top',font:f,bgcolor:'rgba(255,255,255,.85)'}}
 function resTraces(ctx){const d=cur(),T=[];if(!d)return T;const v=view(d),P=colorsFor(2),c2=fitCol(),mode=$('resm').value;
@@ -1309,7 +1310,7 @@ for(const k of['sty','pal','mk','leg','un','dpi'])$(k).onchange=e=>{const v=e.ta
   if(k==='sty')S.sty.grid=v==='screen';renderData();renderOpt();draw();save()};
 for(const k of['grid','ofit','flall'])$(k).onchange=e=>{S.sty[k]=e.target.checked;draw();save()};
 for(const k of['fam','fitd','flab','flpos'])$(k).onchange=e=>{S.sty[k]=e.target.value;renderOpt();draw();save()};
-for(const k of['fsz','tsz','msz','lwz'])$(k).onchange=e=>{const v=num(e.target.value);S.sty[k]=v!=null&&v>0?v:null;renderOpt();draw();save()};
+for(const k of['fsz','asz','tsz','msz','lwz'])$(k).onchange=e=>{const v=num(e.target.value);S.sty[k]=v!=null&&v>0?v:null;renderOpt();draw();save()};
 $('fitc').oninput=e=>{S.sty.fitc=e.target.value;draw()};$('fitc').onchange=()=>save();
 $('rcol').onclick=()=>{S.sty.fitc='';for(const d of S.ds)delete d.color;renderData();renderOpt();draw();save()};
 $('bbox').onclick=e=>{if(e.target.id==='cbat')copy(tsvBatch(),'Results table')};
