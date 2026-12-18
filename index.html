@@ -276,6 +276,23 @@ code{overflow-wrap:anywhere;font-size:14px}
         <label class="f">Fit line style<select id="fitd"><option value="solid">Solid</option><option value="dash">Dashed</option><option value="dot">Dotted</option><option value="dashdot">Dash-dot</option></select></label>
       </div>
       <div class="bar"><button class="btn sm" id="rcol">Reset all colours</button></div>
+      <h3>Axes</h3>
+      <div class="grid2">
+        <label class="f">Figure<select id="axk"><option value="nyq">Nyquist</option><option value="bode2">Bode, |Z| and phase</option><option value="mod">Bode, |Z|</option><option value="ph">Bode, phase</option><option value="stack">Bode, stacked</option><option value="reim">Z′ and Z″ against frequency</option><option value="res">Residuals</option><option value="ms">Mott–Schottky</option></select></label>
+        <div></div>
+        <label class="f" id="axxll">X-axis label<input id="axxl" autocomplete="off"></label>
+        <label class="f">Y-axis label<input id="axyl" autocomplete="off"></label>
+        <label class="f">X from<input id="axx0" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+        <label class="f">X to<input id="axx1" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+        <label class="f">Y from<input id="axy0" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+        <label class="f">Y to<input id="axy1" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+        <label class="f ax2">Second Y-axis label<input id="axy2l" autocomplete="off"></label>
+        <div class="ax2"></div>
+        <label class="f ax2">Second Y from<input id="axy20" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+        <label class="f ax2">Second Y to<input id="axy21" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+      </div>
+      <div class="bar"><button class="btn sm" id="axreset">Reset this figure’s axes</button></div>
+      <p class="mut" id="axhint">Leave a box empty for the automatic value. Ranges are in the axis units; on logarithmic axes type the values themselves (for example 0.01 and 100000). Put the larger number first to reverse an axis. Labels accept &lt;sub&gt;, &lt;sup&gt; and &lt;i&gt;.</p>
       <h3>Nyquist frequency labels</h3>
       <div class="grid2">
         <label class="f">Label position<select id="flpos"><option value="top right">Above right</option><option value="top left">Above left</option><option value="bottom right">Below right</option><option value="bottom left">Below left</option></select></label>
@@ -876,7 +893,7 @@ function renderOpt(){$('wt').value=S.opt.w;$('dt').value=S.opt.dt;$('it').value=
   $('fitc').value=y.fitc||fitCol();
   for(const[k,d]of[['fsz',st.pt],['msz',.5*pt],['lwz',.15*pt]]){$(k).placeholder=String(+d.toFixed(2));if(document.activeElement!==$(k))$(k).value=num(y[k])!=null?y[k]:''}
   $('stysum').textContent=st.w?`Exports at ${(st.w/10).toFixed(st.w%10?2:1)} cm wide, ${ff} ${pt} pt text, PNG at ${y.dpi} dpi or vector SVG.`:`Exports at 1000 px wide (PNG at 2× resolution) or vector SVG, ${ff} text.`+' PNG export uses fonts installed on this computer.'}
-function renderAll(){renderData();renderCircuit();renderPar();renderRes();renderKK();renderBatch();renderOpt();if(S.ms)renderMS();draw();save()}
+function renderAll(){renderAx();renderData();renderCircuit();renderPar();renderRes();renderKK();renderBatch();renderOpt();if(S.ms)renderMS();draw();save()}
 
 /* ---------- figures ---------- */
 const STY={
@@ -918,6 +935,28 @@ function pair(T,s,ctx,dxy,fxy,ax={},o={}){
   if(s.inc.length){const[X,Y]=xy(s.inc);T.push({x:X,y:Y,mode:'markers',name:x.name,legendgroup:x.id,showlegend:lg,marker:{size:ctx.ms,symbol:s.sym+(open?'-open':''),color:s.c,line:{color:s.c,width:open?Math.max(1,ctx.lw*.7):0}},customdata:s.inc.map(i=>[s.isc?i:-1,x.f[i]]),hovertemplate:`${esc(x.name)}<br>f = %{customdata[1]:.4g} Hz<br>%{x:.4g}, %{y:.4g}<extra></extra>`,...ax})}
   if(s.exc.length){const[X,Y]=xy(s.exc);T.push({x:X,y:Y,mode:'markers',name:'Excluded',legendgroup:'exc',showlegend:lg,marker:{size:ctx.ms,symbol:s.sym+'-open',color:'#a9a9a3',line:{width:1.2}},customdata:s.exc.map(i=>[i,x.f[i]]),hovertemplate:'Excluded<br>f = %{customdata[1]:.4g} Hz<extra></extra>',...ax})}
   if(s.z){const X=[],Y=[];s.z.forEach((z,k)=>{const p=fxy(z,s.fd[k]);X.push(p[0]);Y.push(p[1])});T.push({x:X,y:Y,mode:'lines',name:s.one?s.lbl:x.name+' fit',legendgroup:x.id,showlegend:lg&&s.one,line:{color:s.fc,width:ctx.lw,dash:o.dash||S.sty.fitd||'solid'},hoverinfo:'skip',...ax})}}
+/* Axis overrides: S.sty.ax[figure] = {xl,yl,y2l: labels; x0,x1,y0,y1,y20,y21: range ends}. Empty means automatic. */
+const AXMAP={nyq:{x:'xaxis',y:'yaxis'},mod:{x:'xaxis',y:'yaxis'},ph:{x:'xaxis',y:'yaxis'},res:{x:'xaxis',y:'yaxis'},ms:{x:'xaxis',y:'yaxis'},
+  bode2:{x:'xaxis',y:'yaxis',y2:'yaxis2'},stack:{x:'xaxis',xl:'xaxis2',y:'yaxis',y2:'yaxis2'},reim:{x:'xaxis',xl:'xaxis2',y:'yaxis',y2:'yaxis2'}};
+let axK='nyq',axSkip=false;
+function axRange(a,lo,hi){lo=num(lo);hi=num(hi);if(!a||lo==null&&hi==null)return;const lg=a.type==='log',f=v=>v==null?null:lg?(v>0?Math.log10(v):null):v;lo=f(lo);hi=f(hi);
+  if(lo==null&&hi==null||lo===hi)return;if(lo!=null&&hi!=null){a.range=[lo,hi];a.autorange=false}else{a.range=[lo,hi];a.autorange=lo==null?'min':'max'}}
+function axApply(kind,F){const o=(S.sty.ax||{})[kind],M=AXMAP[kind],lay=F.layout;if(axSkip||!o||!M)return F;
+  const t=(k,v)=>{const a=lay[k];if(a&&v&&String(v).trim())a.title={...(a.title||{}),text:String(v).trim()}};
+  t(M.xl||M.x,o.xl);t(M.y,o.yl);if(M.y2)t(M.y2,o.y2l);
+  if(kind==='nyq'){const X=lay.xaxis,Y=lay.yaxis,x0=num(o.x0),x1=num(o.x1),y0=num(o.y0),y1=num(o.y1);
+    if(x0!=null||x1!=null||y0!=null||y1!=null){const ax=X.range||[0,1],ay=Y.range||[0,1];let a=x0??ax[0],b=x1??ax[1],c=y0??ay[0],d=y1??ay[1];
+      // keep one division and equal scale: an axis left automatic takes the other's span
+      if(x0==null&&x1==null)b=a+(d-c);if(y0==null&&y1==null)d=c+(b-a);
+      const st=niceStep(Math.max(Math.abs(b-a),Math.abs(d-c))/6);Object.assign(X,{range:[a,b],autorange:false,dtick:st,tick0:0});Object.assign(Y,{range:[c,d],autorange:false,dtick:st,tick0:0})}}
+  else{axRange(lay[M.x],o.x0,o.x1);axRange(lay[M.y],o.y0,o.y1);if(M.y2)axRange(lay[M.y2],o.y20,o.y21)}
+  lay.uirevision=String(lay.uirevision||'')+'|'+JSON.stringify(o);return F}
+const plain=h=>String(h||'').replace(/<[^>]+>/g,'');
+function renderAx(){const k=axK,M=AXMAP[k],o=(S.sty.ax||{})[k]||{};$('axk').value=k;let F=null;
+  try{axSkip=true;F=figure(k,ctxOf(false))}catch(e){}finally{axSkip=false}const L=F?F.layout:{},tt=a=>plain(L[a]&&L[a].title&&(L[a].title.text??L[a].title));
+  $('axxl').placeholder=tt(M.xl||M.x);$('axyl').placeholder=tt(M.y);$('axy2l').placeholder=M.y2?tt(M.y2):'';
+  for(const e of document.querySelectorAll('.ax2'))e.classList.toggle('hide',!M.y2);
+  for(const[id,f]of[['axxl','xl'],['axyl','yl'],['axy2l','y2l'],['axx0','x0'],['axx1','x1'],['axy0','y0'],['axy1','y1'],['axy20','y20'],['axy21','y21']])if(document.activeElement!==$(id))$(id).value=o[f]??''}
 const lab=(a,u)=>S.sty.un==='paren'?`${a} (${u})`:`${a} / ${u}`;
 function AX(ctx,title,o){const st=ctx.st;return{title:{text:title,standoff:ctx.exp?3:8},showline:true,linecolor:'#000',linewidth:ctx.axw,mirror:st.mirror?(st.ticks==='inside'?'ticks':'all'):false,ticks:st.ticks,ticklen:ctx.exp?Math.round(ctx.fs*.4):5,tickwidth:ctx.axw,tickcolor:'#000',showgrid:S.sty.grid,gridcolor:'#e6e6e2',zeroline:false,automargin:true,...o}}
 function legend(ctx){const L=S.sty.leg,f={size:ctx.fs*.95};if(L==='above')return{orientation:'h',x:0,y:1.02,yanchor:'bottom',font:f,bgcolor:'rgba(0,0,0,0)'};
@@ -939,7 +978,7 @@ function nyqRange(T){const X=[],Y=[],LX=[],LY=[];
   const lo=v=>v<0?Math.floor(v/d)*d:0,a=lo(x0),b=lo(y0),n=Math.ceil(Math.max(Math.max(...X)-a,Math.max(...Y)-b)*1.04/d);
   return{x:[a,a+n*d],y:[b,b+n*d],d}}
 function figure(kind,ctx){
-  if(kind==='ms')return msFigure(ctx);
+  if(kind==='ms')return axApply('ms',msFigure(ctx));
   const zu=S.norm?'Ω·cm²':'Ω',T=[],L=S.sty.leg,fx=o=>AX(ctx,lab('Frequency','Hz'),{type:'log',exponentformat:'power',...o});
   const MZ=(a,b)=>Math.hypot(a,b),PH=(a,b)=>-phase(a,b);
   if(kind==='res')T.push(...resTraces(ctx));
@@ -962,14 +1001,14 @@ function figure(kind,ctx){
     Object.assign(lay,{grid:{rows:2,columns:1,pattern:'independent',roworder:'top to bottom',ygap:.08},xaxis:fx({title:{text:''},showticklabels:false}),yaxis:top,xaxis2:fx({matches:'x'}),yaxis2:bot})}
   if(kind==='res'){Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('Residual','%'),{zeroline:true,zerolinecolor:'#999',zerolinewidth:ctx.axw})});
     if(!T.length)lay.annotations=[{text:$('resm').value==='kk'?'Run the Lin-KK test to see its residuals':'Add data and a circuit',showarrow:false,xref:'paper',yref:'paper',x:.5,y:.5,font:{color:'#5b5b57'}}]}
-  return{data:T,layout:lay}}
+  return axApply(kind,{data:T,layout:lay})}
 const cfg={displaylogo:false,responsive:true,modeBarButtonsToRemove:['toImage','lasso2d','select2d','autoScale2d']};
 let dq=0,wired=false;
 function draw(){if(dq)return;dq=requestAnimationFrame(()=>{dq=0;try{plot()}catch(e){$('plotmsg').textContent='Plot error: '+e.message}})}
 function plot(){
   if(!window.Plotly){$('plotmsg').textContent='The plotting library (cdn.plot.ly) did not load. Fitting still works; reload to try again.';return}
   const ctx=ctxOf(false);
-  if(VIEW==='ms'){const F=msFigure(ctx);Plotly.react('msp',F.data,F.layout,cfg);renderMSRes();return}
+  if(VIEW==='ms'){const F=axApply('ms',msFigure(ctx));Plotly.react('msp',F.data,F.layout,cfg);renderMSRes();return}
   for(const[id,k]of[['nyq','nyq'],['bode',S.sty.bv],['res','res']]){const F=figure(k,ctx);Plotly.react(id,F.data,F.layout,cfg)}
   if(!wired){wired=true;$('nyq').on('plotly_click',e=>{const p=e.points&&e.points[0],d=cur();if(!p||!p.customdata||!d)return;const i=p.customdata[0];if(!(i>=0))return;d.mask[i]=!d.mask[i];renderData();renderRes();draw();save()})}}
 
@@ -1148,7 +1187,7 @@ function msExample(){const eps=50,T=298.15,kT=KB*T/QE,A=1,Rs=25,rnd=mulberry(5),
     return{id:uid(),name:`Example: n-type film (synthetic), ${flab(f)}`,t:'z',E,f:E.map(()=>f),zr,zi,spec:false,show:true}})}
 function route(){VIEW=location.hash==='#mott-schottky'?'ms':'eis';const ms=VIEW==='ms';
   $('eisv').classList.toggle('hide',ms);$('msv').classList.toggle('hide',!ms);$('tab-eis').setAttribute('aria-pressed',String(!ms));$('tab-ms').setAttribute('aria-pressed',String(ms));
-  $(ms?'msstyslot':'eisstyslot').append($('stysec'));if(ms)renderMS();draw();
+  $(ms?'msstyslot':'eisstyslot').append($('stysec'));if(ms!==(axK==='ms')){axK=ms?'ms':'nyq';renderAx()}if(ms)renderMS();draw();
   requestAnimationFrame(()=>{if(window.Plotly)for(const id of ms?['msp']:['nyq','bode','res'])try{Plotly.Plots.resize($(id))}catch(e){}})}
 
 /* ---------- actions ---------- */
@@ -1261,6 +1300,10 @@ $('fit').onclick=doFit;$('fitall').onclick=doFitAll;
 $('kk').onclick=()=>{const d=cur();if(!d)return;try{kk[d.id]=linkk(d);$('resm').value='kk';renderKK();draw()}catch(e){$('kbox').innerHTML=`<p class="bad">${esc(e.message)}</p>`}};
 $('resm').onchange=draw;
 $('bview').onchange=e=>{S.sty.bv=e.target.value;draw();save()};
+$('axk').onchange=e=>{axK=e.target.value;renderAx()};
+for(const[id,f]of[['axxl','xl'],['axyl','yl'],['axy2l','y2l'],['axx0','x0'],['axx1','x1'],['axy0','y0'],['axy1','y1'],['axy20','y20'],['axy21','y21']])$(id).onchange=e=>{
+  let v=e.target.value.trim();if(!/l$/.test(f)&&v&&num(v)==null)v='';const A=S.sty.ax=S.sty.ax||{},o=A[axK]=A[axK]||{};if(v)o[f]=v;else delete o[f];if(!Object.keys(o).length)delete A[axK];renderAx();draw();save()};
+$('axreset').onclick=()=>{if(S.sty.ax)delete S.sty.ax[axK];renderAx();draw();save()};
 for(const k of['sty','pal','mk','leg','un','dpi'])$(k).onchange=e=>{const v=e.target.value;S.sty[k==='sty'?'p':k]=k==='dpi'?+v:v;
   if(k==='sty')S.sty.grid=v==='screen';renderData();renderOpt();draw();save()};
 for(const k of['grid','ofit','flall'])$(k).onchange=e=>{S.sty[k]=e.target.checked;draw();save()};
