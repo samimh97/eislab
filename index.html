@@ -400,7 +400,10 @@ code{overflow-wrap:anywhere;font-size:14px}
     <div id="msstyslot"></div>
     <section>
       <h2>Export</h2>
-      <div class="bar"><button class="btn" id="mspng">Save PNG</button><button class="btn" id="mssvg">Save SVG</button><button class="btn" id="mscres">Copy results</button><button class="btn" id="mscdat">Copy C⁻² data</button></div>
+      <label class="chk"><input type="checkbox" id="msann"> Write E<sub>fb</sub>, N and R² on the figure</label>
+      <label class="chk"><input type="checkbox" id="msline"> Draw the fit line down to the E axis (E<sub>fb</sub> intercept)</label>
+      <div class="bar"><button class="btn" id="mspng">Save PNG</button><button class="btn" id="mssvg">Save SVG</button><button class="btn" id="mscres">Copy results</button><button class="btn" id="mscdat">Copy data + fit</button><button class="btn" id="mssdat">Save data + fit (CSV)</button></div>
+      <p class="mut">The figures include each curve's fit line. The data file lists every point with its fitted C⁻² and whether it was in the fit range, then the two end points of each fit line, ready to plot in Origin or Excel.</p>
       <p id="msx" class="mut" aria-live="polite"></p>
     </section>
   </div>
@@ -967,7 +970,7 @@ function plot(){
 /* ---------- Mott–Schottky ---------- */
 const QE=1.602176634e-19,KB=1.380649e-23,EPS0=8.8541878128e-14; // C, J/K, F/cm
 const REF={meas:['reference',0],custom:['reference',0],agcl:['Ag/AgCl',.197],agcl3:['Ag/AgCl (3 M KCl)',.210],sce:['SCE',.241],hgo:['Hg/HgO',.098],she:['SHE',0],rhe:['RHE',0]};
-const MSD={sets:[],area:'',eps:'',T:'',type:'auto',cm:'ser',ref:'agcl',ph:'',scale:'meas',e0:'',conv:'nernst',cal:'',lo:'',hi:'',wE:'',ir:false,rum:'val',ru:'',comp:'',I:'',ineg:false};
+const MSD={sets:[],area:'',eps:'',T:'',type:'auto',cm:'ser',ref:'agcl',ph:'',scale:'meas',e0:'',conv:'nernst',cal:'',lo:'',hi:'',wE:'',ann:true,line:true,ir:false,rum:'val',ru:'',comp:'',I:'',ineg:false};
 let mspend=[],VIEW='eis';
 const sgn=v=>(v<0?'− ':'+ ')+Math.abs(+v.toFixed(4));
 function msConv(){const m=S.ms,ph=num(m.ph)??7,sc=m.scale||'meas',known=m.ref!=='meas'&&m.ref!=='rhe';
@@ -1008,13 +1011,13 @@ let msOv=null,msBusy=false;
 function msAn(st){
   const A=num(S.ms.area)>0?num(S.ms.area):1,off=msOff(),C=msC(st),P=[];
   msEc(st).forEach((E,i)=>{const c=C[i];if(c>0&&isFinite(c)){const cs=st.spec?c:c/A;P.push([E+off,1/(cs*cs),i])}});P.sort((a,b)=>a[0]-b[0]);
-  const x=P.map(p=>p[0]),y=P.map(p=>p[1]),lo=num(S.ms.lo),hi=num(S.ms.hi);
+  const x=P.map(p=>p[0]),y=P.map(p=>p[1]),src=P.map(p=>p[2]),lo=num(S.ms.lo),hi=num(S.ms.hi);
   const man=lo!=null||hi!=null,I=msOv&&msOv[st.id]?msOv[st.id]:man?x.map((_,k)=>k).filter(k=>(lo==null||x[k]>=lo)&&(hi==null||x[k]<=hi)):autoWin(x,y),how={man,tested:I.tested||0,n:x.length};
-  const r=I.length>=2?linreg(I.map(k=>x[k]),I.map(k=>y[k])):null;if(!r||!r.m)return{x,y,I,ok:false,how};
+  const r=I.length>=2?linreg(I.map(k=>x[k]),I.map(k=>y[k])):null;if(!r||!r.m)return{x,y,src,I,ok:false,how};
   const typ=S.ms.type==='auto'?(r.m>0?'n':'p'):S.ms.type,eps=num(S.ms.eps),T=num(S.ms.T)>0?num(S.ms.T):298.15,kT=KB*T/QE,E0=-r.b/r.m;
   const N=eps>0?2/(QE*eps*EPS0*Math.abs(r.m)):null,Efb=typ==='n'?E0-kT:E0+kT;
   const W=E=>{const V=typ==='n'?E-Efb-kT:Efb-E-kT;return N&&V>0?Math.sqrt(2*eps*EPS0*V/(QE*N))*1e7:null}; // nm
-  return{x,y,I,ok:true,how,...r,E0,typ,N,Efb,kT,W,lo:x[I[0]],hi:x[I[I.length-1]],bad:(typ==='n')!==(r.m>0)}}
+  return{x,y,src,I,ok:true,how,...r,E0,typ,N,Efb,kT,W,lo:x[I[0]],hi:x[I[I.length-1]],bad:(typ==='n')!==(r.m>0)}}
 function msFitSummary(){const L=msShown();if(!L.length)return'';
   return L.map(st=>{const a=msAn(st),h=a.how||{};if(!a.ok)return`${esc(st.name)}: not enough points in the fit range.`;
     return`${esc(st.name)}: straight line through ${a.I.length} of ${h.n} points, ${fmt(+a.lo.toFixed(3))} to ${fmt(+a.hi.toFixed(3))} V, R² ${a.r2.toFixed(4)}`+(h.man?', in the range you set.':`, the most linear of ${h.tested} windows tested.`)}).join('<br>')}
@@ -1030,16 +1033,22 @@ async function msAutoRun(){if(msBusy)return;S.ms.lo=S.ms.hi='';const L=msShown()
   renderMS();draw();save();st0.innerHTML='Search finished.<br>'+msFitSummary()}
 function msWE(a){const L=String(S.ms.wE||'').split(/[;,\s]+/).map(num).filter(v=>v!=null);return L.length?L:[Math.abs(a.hi-a.Efb)>=Math.abs(a.lo-a.Efb)?a.hi:a.lo]}
 const msShown=()=>S.ms.sets.filter(s=>s.show!==false);
+const msLineX=a=>S.ms.line===false?[a.lo,a.hi]:[Math.min(a.E0,a.lo),Math.max(a.E0,a.hi)];
+const sci=(v,html)=>{const [m,e]=v.toExponential(2).split('e');return html?`${m}×10<sup>${+e}</sup>`:`${m}e${+e}`};
+function msAnn(L,ctx){if(S.ms.ann===false)return[];const R=L.map(st=>({st,a:msAn(st)})).filter(r=>r.a.ok);if(!R.length)return[];
+  const left=R.every(r=>r.a.m>0),one=R.length===1;
+  const txt=R.map(({st,a})=>(one?'':`${esc(st.name.replace(/^Example: /,''))}: `)+`E<sub>fb</sub> = ${a.Efb.toFixed(3).replace('-','−')} V`+(a.N?`, N = ${sci(a.N,true)} cm<sup>−3</sup>`:'')+`, R² = ${a.r2.toFixed(4)}`).join('<br>');
+  return[{text:txt,xref:'paper',yref:'paper',x:left?.02:.98,y:.98,xanchor:left?'left':'right',yanchor:'top',align:'left',showarrow:false,font:{family:ctx.font,size:ctx.fs*.85,color:'#000'},bgcolor:'rgba(255,255,255,.85)'}]}
 function msFigure(ctx){
   const T=[],L=msShown(),C=colorsFor(L.length);
   L.forEach((st,k)=>{const a=msAn(st),c=st.color||C[k],sy=SYM[k%SYM.length],inI=new Set(a.I),on=[],off=[];a.x.forEach((_,i)=>(inI.has(i)?on:off).push(i));
     const pts=(I,open,lg)=>({x:I.map(i=>a.x[i]),y:I.map(i=>a.y[i]),mode:'markers',name:st.name,legendgroup:st.id,showlegend:lg,marker:{size:ctx.ms,symbol:sy+(open?'-open':''),color:c,line:{color:c,width:open?Math.max(1,ctx.lw*.7):0}},hovertemplate:`${esc(st.name)}<br>E = %{x:.3f} V<br>C⁻² = %{y:.3e}<extra></extra>`});
     if(on.length)T.push(pts(on,S.sty.mk==='open',true));if(off.length)T.push(pts(off,true,!on.length));
-    if(a.ok){const xs=[Math.min(a.E0,a.lo),Math.max(a.E0,a.hi)];T.push({x:xs,y:xs.map(v=>a.m*v+a.b),mode:'lines',name:(L.length===1?'Linear fit':st.name+' fit')+`, E<sub>fb</sub> = ${fmt(+a.Efb.toFixed(3))} V`,legendgroup:st.id,line:{color:L.length===1?(S.sty.fitc||fitCol()):c,width:ctx.lw,dash:S.sty.fitd||'solid'},hoverinfo:'skip'})}});
+    if(a.ok){const xs=msLineX(a);T.push({x:xs,y:xs.map(v=>a.m*v+a.b),mode:'lines',name:(L.length===1?'Linear fit':st.name+' fit')+`, E<sub>fb</sub> = ${fmt(+a.Efb.toFixed(3))} V`,legendgroup:st.id,line:{color:L.length===1?(S.sty.fitc||fitCol()):c,width:ctx.lw,dash:S.sty.fitd||'solid'},hoverinfo:'skip'})}});
   const Lg=S.sty.leg,m=ctx.exp?{l:6,r:6,t:Lg==='above'?ctx.fs*2.4:6,b:6}:{l:14,r:14,t:Lg==='above'?36:12,b:12};
   return{data:T,layout:{paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:'#000'},margin:m,showlegend:Lg!=='none'&&T.length>0,legend:legend(ctx),hovermode:'closest',uirevision:'ms'+msScale(),
     xaxis:AX(ctx,lab('E','V vs '+msScale())),yaxis:AX(ctx,lab('C⁻²','cm⁴ F⁻²'),{exponentformat:'power',rangemode:'tozero'}),
-    annotations:T.length?[]:[{text:'Add Mott–Schottky data',showarrow:false,xref:'paper',yref:'paper',x:.5,y:.5,font:{color:'#5b5b57'}}]}}}
+    annotations:T.length?msAnn(L,ctx):[{text:'Add Mott–Schottky data',showarrow:false,xref:'paper',yref:'paper',x:.5,y:.5,font:{color:'#5b5b57'}}]}}}
 function renderMSRes(){
   const L=msShown();if(!L.length){$('msres').innerHTML='<p class="mut" style="margin:0">Results appear here once data are plotted.</p>';return}
   const R=L.map(st=>({st,a:msAn(st)})),sc=msScale(),warn=[];
@@ -1051,7 +1060,7 @@ function renderMS(){
   const L=msShown(),C=colorsFor(L.length);
   $('msl').innerHTML=S.ms.sets.map(st=>{const k=L.indexOf(st);return`<li><label class="sh" title="Plot"><input type="checkbox" data-mshow="${esc(st.id)}"${k>=0?' checked':''} aria-label="Plot ${esc(st.name)}"></label><input type="color" class="cp" data-mcol="${esc(st.id)}" value="${esc(st.color||(k>=0?C[k]:'#888888'))}" aria-label="Colour of ${esc(st.name)}"><span class="nm" style="cursor:default">${esc(st.name)}<span>${st.E.length} points${st.t==='z'?', from impedance':st.t==='c2'?', C⁻² given':', C given'}${st.spec?', per cm²':''}</span></span><button class="x" data-mx="${esc(st.id)}" aria-label="Remove ${esc(st.name)}">×</button></li>`}).join('')||'<li class="mut" style="padding:10px;border-style:dashed">No Mott–Schottky data yet.</li>';
   const m=S.ms;for(const[k,id]of[['area','msarea'],['eps','mseps'],['T','msT'],['ph','msph'],['lo','mslo'],['hi','mshi'],['wE','msWE'],['e0','msE0'],['cal','mscal'],['ru','msru'],['comp','mscomp'],['I','msI']])if(document.activeElement!==$(id))$(id).value=m[k]??'';
-  $('msir').checked=!!m.ir;$('msineg').checked=!!m.ineg;$('msrum').value=m.rum||'val';$('msrul').classList.toggle('hide',m.rum==='z');{const t=msIRtxt();$('msirtxt').textContent=t.txt;$('msirtxt').className=t.ok?'mut':'warn'}
+  $('msann').checked=m.ann!==false;$('msline').checked=m.line!==false;$('msir').checked=!!m.ir;$('msineg').checked=!!m.ineg;$('msrum').value=m.rum||'val';$('msrul').classList.toggle('hide',m.rum==='z');{const t=msIRtxt();$('msirtxt').textContent=t.txt;$('msirtxt').className=t.ok?'mut':'warn'}
   $('mstype').value=m.type;$('mscm').value=m.cm;$('msref').value=m.ref;$('msscale').value=m.scale||'meas';$('msconv').value=m.conv||'nernst';
   const fixed=m.ref==='meas'||m.ref==='rhe';$('msE0').disabled=fixed;$('msE0').placeholder=fixed?'not needed':m.ref==='custom'?'enter value':String(REF[m.ref][1]);
   const rh=(m.scale==='rhe')&&m.ref!=='rhe';$('msconvl').classList.toggle('hide',!rh);$('mscall').classList.toggle('hide',!(rh&&m.conv==='cal'));
@@ -1103,8 +1112,13 @@ function msAdd(all){const m=msMapNow(),take=all?mspend.splice(0):[mspend.shift()
 async function msTake(files){for(const fl of files){try{mspend.push({name:fl.name.replace(/\.[^.]+$/,''),P:msParse(await fl.text())})}catch(e){note(fl.name+': '+e.message,'msx')}}msShowImp()}
 function msResTSV(){const sc=msScale();return[['Data','Type',`Efb (V vs ${sc})`,'N (cm-3)','Slope (cm4 F-2 V-1)','Intercept (cm4 F-2)','R2','Fit from (V)','Fit to (V)','Area (cm2)','Permittivity','T (K)','Depletion width (nm) at E (V)'].join('\t'),
   ...msShown().map(st=>{const a=msAn(st);return a.ok?[st.name,a.typ,a.Efb,a.N??'',a.m,a.b,a.r2,a.lo,a.hi,num(S.ms.area)||1,S.ms.eps,num(S.ms.T)||298.15,a.N?msWE(a).map(E=>{const w=a.W(E);return(w!=null?+w.toPrecision(4):'none')+' at '+E}).join('; '):''].join('\t'):st.name+'\tno fit'})].join('\n')}
-function msDataCSV(){const off=msOff(),A=num(S.ms.area)>0?num(S.ms.area):1;const eps=num(S.ms.eps),L=[`set,E_measured_V,I_A,iR_V,E_vs_${msScale()}_V,f_Hz,C_F,C_area_F_cm-2,C-2_cm4_F-2,W_MottSchottky_nm,W_eps_over_C_nm`];
-  for(const st of msShown()){const C=msC(st),a=msAn(st),ir=msIR(st),Ec=msEc(st);st.E.forEach((E0,i)=>{const E=Ec[i],cs=st.spec?C[i]:C[i]/A,w=a.ok&&a.W?a.W(E+off):null;L.push([`"${st.name.replace(/"/g,"'")}"`,E0,ir&&ir.ok?ir.I[i]:'',ir&&ir.ok?+ir.d[i].toPrecision(5):'',+(E+off).toFixed(5),st.f[i]??'',C[i],cs,cs>0?1/(cs*cs):'',w!=null?+w.toPrecision(5):'',eps>0&&cs>0?+(eps*EPS0/cs*1e7).toPrecision(5):''].join(','))})}return L.join('\n')}
+function msDataCSV(){const off=msOff(),A=num(S.ms.area)>0?num(S.ms.area):1;const eps=num(S.ms.eps),sc=msScale(),L=[`set,E_measured_V,I_A,iR_V,E_vs_${sc}_V,f_Hz,C_F,C_area_F_cm-2,C-2_cm4_F-2,C-2_fit_cm4_F-2,in_fit_range,W_MottSchottky_nm,W_eps_over_C_nm`],Q=s=>`"${s.replace(/"/g,"'")}"`,G=[];
+  for(const st of msShown()){const C=msC(st),a=msAn(st),ir=msIR(st),Ec=msEc(st),used=new Set(a.ok?a.I.map(k=>a.src[k]):[]);
+    st.E.forEach((E0,i)=>{const E=Ec[i],x=E+off,cs=st.spec?C[i]:C[i]/A,w=a.ok&&a.W?a.W(x):null;
+      L.push([Q(st.name),E0,ir&&ir.ok?ir.I[i]:'',ir&&ir.ok?+ir.d[i].toPrecision(5):'',+x.toFixed(5),st.f[i]??'',C[i],cs,cs>0?1/(cs*cs):'',a.ok?+(a.m*x+a.b).toPrecision(6):'',used.has(i)?1:0,w!=null?+w.toPrecision(5):'',eps>0&&cs>0?+(eps*EPS0/cs*1e7).toPrecision(5):''].join(','))});
+    if(a.ok)for(const x of msLineX(a))G.push([Q(st.name),+x.toFixed(5),+(a.m*x+a.b).toPrecision(6),a.m,a.b,+a.Efb.toFixed(5),a.N?a.N.toExponential(3):'',+a.r2.toFixed(6)].join(','))}
+  if(G.length)L.push('',`set,fit_line_E_vs_${sc}_V,fit_line_C-2_cm4_F-2,slope_cm4_F-2_V-1,intercept_cm4_F-2,Efb_V,N_cm-3,R2`,...G);
+  return L.join('\n')}
 function msExample(){const eps=50,T=298.15,kT=KB*T/QE,A=1,Rs=25,rnd=mulberry(5),g=()=>{let u=0;while(!u)u=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*rnd())};
   return[[1000,5e18],[2000,6e18]].map(([f,N])=>{const s=2/(QE*eps*EPS0*N),E1=-.55+kT,E=[],zr=[],zi=[];
     for(let k=0;k<=32;k++){const e=-.8+.05*k,u=(e-E1)/.04,sp=.04*(u>30?u:Math.log1p(Math.exp(u))),y=s*sp+2e9,C=A/Math.sqrt(y)*(1+.008*g());E.push(+e.toFixed(3));zr.push(Rs);zi.push(-1/(TAU*f*C))}
@@ -1246,13 +1260,14 @@ for(const[id,k]of[['msarea','area'],['mseps','eps'],['msT','T'],['mslo','lo'],['
 for(const[id,k]of[['mstype','type'],['mscm','cm']])$(id).onchange=e=>{S.ms[k]=e.target.value;renderMS();draw();save()};
 for(const[id,k]of[['msref','ref'],['msE0','e0'],['msph','ph'],['msscale','scale'],['msconv','conv'],['mscal','cal']])$(id).onchange=e=>{const v=e.target.value.trim();msShift(()=>{S.ms[k]=v;if(k==='ref')S.ms.e0=''});renderMS();draw();save()};
 for(const[id,k]of[['msru','ru'],['mscomp','comp'],['msI','I'],['msrum','rum']])$(id).onchange=e=>{S.ms[k]=e.target.value.trim();renderMS();draw();save()};
-for(const[id,k]of[['msir','ir'],['msineg','ineg']])$(id).onchange=e=>{S.ms[k]=e.target.checked;renderMS();draw();save()};
+for(const[id,k]of[['msir','ir'],['msineg','ineg'],['msann','ann'],['msline','line']])$(id).onchange=e=>{S.ms[k]=e.target.checked;renderMS();draw();save()};
 $('msrueis').onclick=()=>{const r=ruEIS();if(!r){note('Add an EIS dataset on the EIS tab first','msx');return}S.ms.ru=String(+r.v.toPrecision(4));S.ms.rum='val';S.ms.ir=true;renderMS();draw();save();note(`Ru = ${fmt(+r.v.toPrecision(4))} Ω, ${r.how}`,'msx')};
 $('msruz').onclick=()=>{const r=ruZ();if(r==null){note('Needs impedance (Z′, Z″) Mott–Schottky data','msx');return}S.ms.ru=String(+r.toPrecision(4));S.ms.rum='val';S.ms.ir=true;renderMS();draw();save();note(`Ru = ${fmt(+r.toPrecision(4))} Ω, the median Z′ of the highest-frequency curve`,'msx')};
 $('msauto').onclick=msAutoRun;
 $('mspng').onclick=()=>saveFig('png','ms').then(()=>note($('xstat').textContent,'msx'));$('mssvg').onclick=()=>saveFig('svg','ms').then(()=>note($('xstat').textContent,'msx'));
 $('mscres').onclick=()=>copy(msResTSV(),'Mott–Schottky results').then(()=>note($('xstat').textContent,'msx'));
-$('mscdat').onclick=()=>copy(msDataCSV(),'C⁻² data').then(()=>note($('xstat').textContent,'msx'));
+$('mssdat').onclick=()=>saveFile('mott-schottky-data-fit.csv',msDataCSV(),'text/csv').then(()=>note($('xstat').textContent||'Saved mott-schottky-data-fit.csv','msx'));
+$('mscdat').onclick=()=>copy(msDataCSV(),'Data and fit').then(()=>note($('xstat').textContent,'msx'));
 $('cpar').onclick=()=>copy(tsvPar(),'Parameters');
 $('cdat').onclick=()=>{const c=csvFit();c?copy(c,'Fit data'):note('Add a dataset first')};
 $('sdat').onclick=()=>{const c=csvFit();c?saveFile((cur().name||'eis')+'-fit.csv',c,'text/csv'):note('Add a dataset first')};
