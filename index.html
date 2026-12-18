@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EIS Lab</title>
+<meta name="claude:search" content="A browser workbench for electrochemical impedance spectroscopy. Load impedance data from several samples, pick an equivalent circuit from a library of about thirty prebuilt models or draw your own, fix, free or link parameters, normalise by electrode area, and fit by complex nonlinear least squares. Overlays samples on Nyquist plots with frequency labels and on Bode plots (magnitude, phase, stacked), with journal-style presets, adjustable fonts, sizes and colours, and PNG or SVG export, plus a Lin-KK validity test and batch fits. Also has a Mott–Schottky view that plots C⁻² against potential, fits the linear region and reports flat-band potential, donor or acceptor density and depletion width, with conversion to SHE or RHE using standard, custom or calibrated reference potentials, and iR drop correction. Similar in purpose to ZView or other EIS fitting software.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ecece8);--mut:light-dark(#5b5b57,#a6a6a0);--pl:light-dark(#efefec,#242422);--ln:light-dark(#d8d8d4,#3b3b38);--acc:#ffe600;--bad:light-dark(#b42318,#ff8a80);--ok:light-dark(#1d6b35,#7fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.hide{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;padding:18px max(3vw,16px) 12px;border-bottom:1px solid var(--ln)}
+.top h1{margin:0;font-size:clamp(30px,4vw,40px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
+.top p{margin:0;color:var(--mut)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.tab{min-height:44px;padding:8px 14px;border:1px solid var(--ink);border-radius:6px;background:var(--bg);font-weight:600;cursor:pointer}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+.fig{background:var(--pl);padding:12px max(1.5vw,12px) 16px}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,1.45fr) minmax(360px,1fr)}.fig{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}}
+.card{background:#fff;color:#111;border:1px solid var(--ln);border-radius:8px;overflow:hidden}
+.ch{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 12px 0}
+.ch b{font-size:16px}
+.ch .mut{color:#5b5b57}
+.ch select{min-height:36px;background:#fff;color:#111;border-color:#d8d8d4;font-size:15px}
+#nyq{height:clamp(320px,54vh,580px)}
+#bode,#res{height:320px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+@media(min-width:700px){.row2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.side{padding:0 max(2.5vw,16px) 48px}
+section{border-bottom:1px solid var(--ln);padding:18px 0}
+h2{font-size:20px;margin:0 0 10px;line-height:1.2}
+h3{font-size:17px;margin:14px 0 8px}
+p{margin:0 0 10px}
+.btn{min-height:44px;padding:8px 14px;border:1px solid var(--ink);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600;line-height:1.2}
+.btn:hover{background:var(--pl)}
+.btn.pri{background:var(--acc);color:#111;border-color:#111;min-width:110px}
+.btn.dark{background:var(--ink);color:var(--bg)}
+.btn.sm{min-height:36px;padding:4px 10px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:default}
+input,select,textarea{font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--ln);border-radius:6px;background:var(--bg)}
+textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+input[type=range]{width:100%;padding:0;border:0;accent-color:#111;min-height:44px}
+:focus-visible{outline:3px solid #1f5fbf;outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+label.f input,label.f select{color:var(--ink);width:100%}
+label.chk{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+label.chk input{min-height:0;width:20px;height:20px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+table{border-collapse:collapse;width:100%}
+td,th{padding:6px;border-bottom:1px solid var(--ln);text-align:left;font-size:15px;vertical-align:middle}
+th{font-weight:600;color:var(--mut);font-size:14px}
+#ptab input{width:100%;min-width:96px}
+#ptab select{min-width:120px;max-width:170px}
+#ptab tr.on td{background:var(--pl)}
+.pn{border:0;background:none;padding:4px 0;cursor:pointer;font-weight:700;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;min-height:36px}
+.num{font-variant-numeric:tabular-nums}
+.bad{color:var(--bad);font-weight:600}
+.okc{color:var(--ok);font-weight:600}
+.mut{color:var(--mut);font-size:14px}
+.drop{border:2px dashed var(--ln);border-radius:8px;padding:14px;text-align:center}
+.drop.on{border-color:var(--ink);background:var(--pl)}
+.drop p{margin:0 0 6px}
+.dsl{list-style:none;margin:12px 0 6px;padding:0;display:grid;gap:6px}
+.dsl li{display:flex;gap:4px;align-items:center;border:1px solid var(--ln);border-radius:6px;padding-left:6px}
+.dsl li.on{border-color:var(--ink);background:var(--pl)}
+.dsl .sh{display:flex;align-items:center;justify-content:center;width:36px;height:44px;cursor:pointer}
+.dsl .sh input{width:20px;height:20px;min-height:0}
+.dsl .cp{width:34px;height:34px;min-height:0;padding:2px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);flex:none;cursor:pointer}
+input[type=color]{min-height:44px;padding:3px;cursor:pointer}
+.dsl .nm{flex:1;text-align:left;border:0;background:none;padding:8px 6px;cursor:pointer;min-height:44px}
+.dsl .nm span{display:block;color:var(--mut);font-size:13px}
+.x{border:0;background:none;width:44px;height:44px;cursor:pointer;font-size:20px;color:var(--mut);flex:none}
+.schw{overflow-x:auto;border:1px solid var(--ln);border-radius:8px;padding:6px;background:var(--bg);margin:8px 0}
+.schw svg,.lib svg{display:block;stroke:currentColor;fill:none;stroke-width:1.7}
+.schw text,.lib text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:currentColor;stroke:none}
+.schw .el{cursor:pointer}
+.el .bg{fill:transparent;stroke:none}
+.schw .el:hover .bg{fill:var(--pl)}
+.schw .el.on{color:#111}
+.schw .el.on .bg{fill:var(--acc)}
+.schw .el:focus{outline:none}.schw .el:focus-visible .bg{stroke:#1f5fbf;stroke-width:3}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px;max-height:560px;overflow:auto;padding:2px}
+.lc{position:relative;display:flex}
+.lu{flex:1;text-align:left;border:1px solid var(--ln);border-radius:8px;background:var(--bg);padding:8px 10px;cursor:pointer;display:grid;gap:4px;align-content:start}
+.lu:hover{border-color:var(--ink)}
+.lu.on{border-color:var(--ink);background:var(--pl)}
+.lu svg{width:100%;height:58px}
+.lu svg *{vector-effect:non-scaling-stroke}
+.lu svg .lb{display:none}
+.lu b{font-size:15px;line-height:1.25}
+.lu code{font-size:12.5px;color:var(--mut)}
+.lu span{font-size:13px;color:var(--mut);line-height:1.35}
+.lc .x{position:absolute;top:2px;right:2px}
+details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px;margin:12px 0}
+.kpi div{border-top:2px solid var(--ink);padding-top:6px;font-size:14px;color:var(--mut)}
+.kpi b{display:block;font-size:24px;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.2}
+.warn{border-left:4px solid var(--bad);padding:6px 10px;background:var(--pl);border-radius:0 6px 6px 0;font-size:15px}
+.box{border:1px solid var(--ln);border-radius:8px;padding:10px 12px;margin:10px 0;background:var(--pl)}
+.scroll{overflow-x:auto}
+code{overflow-wrap:anywhere;font-size:14px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>EIS Lab</h1>
+  <p>Equivalent-circuit fitting and Mott–Schottky analysis, with overlays of several samples and journal-style figures.</p>
+  <nav class="tabs" aria-label="Views"><button class="tab" id="tab-eis" aria-pressed="true">Impedance fitting</button><button class="tab" id="tab-ms" aria-pressed="false">Mott–Schottky</button></nav>
+</header>
+<main id="eisv">
+  <div class="fig">
+    <div class="card">
+      <div class="ch"><b>Nyquist</b><span class="mut">Click a point of the selected dataset to exclude or include it</span><select id="flab" aria-label="Frequency labels on points"><option value="off">No frequency labels</option><option value="dec">Label each decade</option><option value="n5">Label every 5th point</option><option value="n10">Label every 10th point</option></select></div>
+      <div id="nyq"></div>
+    </div>
+    <div class="row2">
+      <div class="card"><div class="ch"><b>Bode</b><select id="bview" aria-label="Bode view"><option value="bode2">|Z| and phase</option><option value="mod">|Z| only</option><option value="ph">Phase only</option><option value="stack">|Z| over phase</option><option value="reim">Z′ and −Z″ vs f</option></select></div><div id="bode"></div></div>
+      <div class="card"><div class="ch"><b>Residuals</b><select id="resm" aria-label="Residuals shown"><option value="fit">Circuit fit</option><option value="kk">Lin-KK test</option></select></div><div id="res"></div></div>
+    </div>
+    <p id="plotmsg" class="mut"></p>
+  </div>
+
+  <div class="side">
+    <section>
+      <h2>Data</h2>
+      <div class="drop" id="drop">
+        <p>Drop impedance files here: .txt, .csv, .dat, .z, .dta, or a saved .json session</p>
+        <div class="bar" style="justify-content:center;margin:0">
+          <button class="btn dark" id="pick">Choose files</button>
+          <button class="btn" id="pastebtn">Paste data</button>
+        </div>
+        <input type="file" id="file" multiple class="vh" tabindex="-1" aria-hidden="true">
+      </div>
+      <div id="pastebox" class="hide">
+        <p class="mut">Paste columns: frequency (Hz), Z′, Z″ (Ω). A header row is optional.</p>
+        <textarea id="paste" rows="6" spellcheck="false"></textarea>
+        <div class="bar"><button class="btn dark" id="pasteok">Read pasted data</button><button class="btn" id="pastex">Cancel</button></div>
+      </div>
+      <div id="imp" class="hide">
+        <h3 id="impn"></h3>
+        <p class="mut" id="impq"></p>
+        <div class="grid2">
+          <label class="f">Columns contain<select id="ifmt"><option value="ri">Frequency, Z′, Z″</option><option value="pol">Frequency, |Z|, phase (°)</option></select></label>
+          <label class="f">Frequency (Hz)<select id="icf"></select></label>
+          <label class="f"><span id="ila">Z′ (Ω)</span><select id="ica"></select></label>
+          <label class="f"><span id="ilb">Z″ (Ω)</span><select id="icb"></select></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="ineg"> <span>Flip sign of the last column (it holds −Z″ or −phase)</span></label>
+        <div class="scroll"><table id="iprev"></table></div>
+        <div class="bar"><button class="btn dark" id="iadd">Add dataset</button><button class="btn" id="iall">Add all remaining like this</button><button class="btn" id="iskip">Skip</button></div>
+      </div>
+      <ul class="dsl" id="dsl"></ul>
+      <div class="bar" style="margin-top:4px"><span class="mut">Plot together:</span><button class="btn sm" id="showall">All samples</button><button class="btn sm" id="shownone">Selected only</button></div>
+      <div class="box">
+        <div class="grid2">
+          <label class="f">Electrode area of selected sample (cm²)<input id="area" inputmode="decimal" autocomplete="off" placeholder="1"></label>
+          <div style="display:grid;align-content:end"><button class="btn sm" id="areaall">Use this area for all samples</button></div>
+        </div>
+        <label class="chk"><input type="checkbox" id="norm"> Normalise by area: plot and fit Z·A in Ω·cm²</label>
+      </div>
+      <div class="grid2">
+        <label class="f">Fit from (Hz)<input id="fmin" inputmode="decimal" autocomplete="off" placeholder="lowest"></label>
+        <label class="f">Fit up to (Hz)<input id="fmax" inputmode="decimal" autocomplete="off" placeholder="highest"></label>
+      </div>
+      <div class="bar"><button class="btn" id="unmask">Include all points</button></div>
+    </section>
+
+    <section>
+      <h2>Circuit</h2>
+      <label class="f">Circuit<input id="cdc" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+      <p class="mut" style="margin-top:6px">Join in series with “-”, in parallel with p( , ). Elements: R, C, L, CPE (or Q), W, Ws, Wo, G, each with its own number, e.g. <code>R0-p(R1,CPE1)-p(R2-Wo1,CPE2)</code>.</p>
+      <p id="cerr" class="bad"></p>
+      <div class="schw" id="sch"></div>
+      <p class="mut" id="selinfo"></p>
+      <div class="bar">
+        <select id="etype" aria-label="Element to add">
+          <option value="R">R resistor</option><option value="C">C capacitor</option><option value="CPE">CPE constant phase</option><option value="L">L inductor</option><option value="W">W Warburg, semi-infinite</option><option value="Ws">Ws Warburg, finite short</option><option value="Wo">Wo Warburg, finite open</option><option value="G">G Gerischer</option>
+        </select>
+        <button class="btn" id="adds">Add in series</button>
+        <button class="btn" id="addp">Add in parallel</button>
+        <button class="btn" id="del">Delete</button>
+        <button class="btn" id="undo">Undo</button>
+      </div>
+      <details open id="libd">
+        <summary>Circuit library</summary>
+        <p class="mut">Click a circuit to load it into the editor above, then change it as you like. Save your own versions under My circuits.</p>
+        <div class="grid2">
+          <label class="f">Show<select id="libcat"></select></label>
+          <label class="f">Search<input id="libq" type="search" autocomplete="off" placeholder="e.g. Warburg, coating, battery"></label>
+        </div>
+        <div class="lib" id="lib"></div>
+        <div class="bar">
+          <input id="libname" autocomplete="off" placeholder="Name for the current circuit" aria-label="Name for the current circuit" style="flex:1;min-width:180px">
+          <button class="btn" id="libsave">Save to My circuits</button>
+        </div>
+      </details>
+    </section>
+
+    <section>
+      <h2>Parameters</h2>
+      <div class="scroll"><table id="ptab"><thead><tr><th>Parameter</th><th>Value</th><th>Mode</th><th>Error %</th></tr></thead><tbody></tbody></table></div>
+      <div id="pslide" class="box hide">
+        <div class="bar" style="margin:0;justify-content:space-between"><b id="psn"></b><span id="psv" class="num"></span></div>
+        <input type="range" id="psr" min="0" max="1000" step="1" aria-label="Adjust the selected parameter">
+        <p class="mut" id="psh"></p>
+        <div class="grid2">
+          <label class="f">Lower limit in fit<input id="plo" inputmode="decimal" autocomplete="off" placeholder="none"></label>
+          <label class="f">Upper limit in fit<input id="phi" inputmode="decimal" autocomplete="off" placeholder="none"></label>
+        </div>
+        <div class="bar" style="margin-bottom:0"><button class="btn sm" id="pfix">Fix at this value</button><button class="btn sm" id="pclose">Close</button></div>
+      </div>
+      <div class="bar"><button class="btn" id="guess">Estimate starting values</button><button class="btn" id="allfree">Free all</button><button class="btn" id="allfix">Fix all</button></div>
+      <p class="mut">Click a parameter name to adjust it with a slider and set limits; the model curve follows live. Mode sets each parameter Free, Fixed, or the same as another parameter (for example two CPE exponents shared).</p>
+    </section>
+
+    <section>
+      <h2>Fit</h2>
+      <div class="grid2">
+        <label class="f">Weighting<select id="wt"><option value="cmod">Calc-modulus</option><option value="dmod">Data-modulus</option><option value="cprop">Calc-proportional</option><option value="dprop">Data-proportional</option><option value="unit">Unit</option></select></label>
+        <label class="f">Data fitted<select id="dt"><option value="c">Complex (Z′ and Z″)</option><option value="r">Real only</option><option value="i">Imaginary only</option></select></label>
+        <label class="f">Max iterations<input id="it" type="number" min="10" max="5000" step="10"></label>
+        <label class="f">Random restarts<input id="ms" type="number" min="0" max="200"></label>
+      </div>
+      <div class="bar"><button class="btn pri" id="fit">Fit</button><button class="btn" id="fitall">Fit all datasets</button><label class="chk"><input type="checkbox" id="chain"> Start each from the previous result</label></div>
+      <p id="fstat" class="mut" aria-live="polite"></p>
+      <div id="rbox"></div>
+    </section>
+
+    <section>
+      <h2>Kramers–Kronig check</h2>
+      <p class="mut">The Lin-KK test (Schönleber et al., 2014) fits a chain of RC elements that satisfies KK by construction, adding elements until it starts to fit noise. Residuals under about 1% mean the data are linear, causal and stable, so a circuit fit is meaningful.</p>
+      <button class="btn" id="kk">Run Lin-KK test</button>
+      <div id="kbox"></div>
+    </section>
+
+    <section>
+      <h2>Results across datasets</h2>
+      <div id="bbox"></div>
+    </section>
+
+    <div id="eisstyslot"><section id="stysec">
+      <h2>Figure style</h2>
+      <div class="grid2">
+        <label class="f">Style<select id="sty"></select></label>
+        <label class="f">Colours<select id="pal"><option value="classic">Classic: black, red, blue…</option><option value="okabe">Colour-blind safe (Okabe–Ito)</option><option value="vir">Sequential (viridis), for series</option><option value="grey">Greyscale</option></select></label>
+        <label class="f">Markers<select id="mk"><option value="filled">Filled</option><option value="open">Open</option></select></label>
+        <label class="f">Legend<select id="leg"><option value="tr">Inside, top right</option><option value="tl">Inside, top left</option><option value="above">Above the plot</option><option value="none">Hidden</option></select></label>
+        <label class="f">Axis labels<select id="un"><option value="slash">Z′ / Ω</option><option value="paren">Z′ (Ω)</option></select></label>
+        <label class="f">PNG resolution<select id="dpi"><option value="300">300 dpi</option><option value="600">600 dpi</option><option value="1200">1200 dpi (line art)</option></select></label>
+      </div>
+      <div class="bar"><label class="chk"><input type="checkbox" id="grid"> Grid lines</label><label class="chk"><input type="checkbox" id="ofit"> Fit curves of other samples</label></div>
+      <h3>Text and lines</h3>
+      <div class="grid2">
+        <label class="f">Font<select id="fam"><option value="">Style default</option><option>Arial</option><option>Helvetica</option><option>Calibri</option><option>Verdana</option><option>Times New Roman</option><option>Cambria</option><option>Georgia</option><option>Courier New</option><option>Hanken Grotesk</option></select></label>
+        <label class="f">Font size (pt)<input id="fsz" type="number" min="4" max="40" step="0.5" inputmode="decimal"></label>
+        <label class="f">Marker size (pt)<input id="msz" type="number" min="1" max="30" step="0.5" inputmode="decimal"></label>
+        <label class="f">Line width (pt)<input id="lwz" type="number" min="0.25" max="10" step="0.25" inputmode="decimal"></label>
+      </div>
+      <h3>Colours</h3>
+      <p class="mut">Each sample’s colour picker is in the Data list. The fit line colour applies when one sample is plotted; with several, each fit takes its sample’s colour.</p>
+      <div class="grid2">
+        <label class="f">Fit line colour<input type="color" id="fitc"></label>
+        <label class="f">Fit line style<select id="fitd"><option value="solid">Solid</option><option value="dash">Dashed</option><option value="dot">Dotted</option><option value="dashdot">Dash-dot</option></select></label>
+      </div>
+      <div class="bar"><button class="btn sm" id="rcol">Reset all colours</button></div>
+      <h3>Nyquist frequency labels</h3>
+      <div class="grid2">
+        <label class="f">Label position<select id="flpos"><option value="top right">Above right</option><option value="top left">Above left</option><option value="bottom right">Below right</option><option value="bottom left">Below left</option></select></label>
+        <div style="display:grid;align-content:end"><label class="chk"><input type="checkbox" id="flall"> Label every plotted sample</label></div>
+      </div>
+      <p class="mut" id="stysum"></p>
+      <p class="mut">Column widths and font sizes follow each publisher’s author guidelines as commonly published; check your target journal’s current guide before submission.</p>
+    </section></div>
+
+    <section>
+      <h2>Export</h2>
+      <div class="bar">
+        <select id="which" aria-label="Figure to save"><option value="nyq">Nyquist</option><option value="bode2">Bode: |Z| and phase</option><option value="mod">Bode: |Z|</option><option value="ph">Bode: phase</option><option value="stack">Bode: |Z| over phase</option><option value="reim">Z′ and −Z″ vs frequency</option><option value="res">Residuals</option></select>
+        <button class="btn" id="png">Save PNG</button><button class="btn" id="svg">Save SVG</button>
+      </div>
+      <div class="bar">
+        <button class="btn" id="cpar">Copy parameters</button>
+        <button class="btn" id="cdat">Copy fit data</button>
+        <button class="btn" id="sdat">Save fit data (CSV)</button>
+        <button class="btn" id="ssess">Save session</button>
+      </div>
+      <p id="xstat" class="mut" aria-live="polite"></p>
+      <textarea id="out" class="hide" rows="6" readonly aria-label="Text to copy"></textarea>
+    </section>
+  </div>
+</main>
+<main id="msv" class="hide">
+  <div class="fig">
+    <div class="card">
+      <div class="ch"><b>Mott–Schottky</b><span class="mut">Filled points are inside the linear fit; open points are outside it</span></div>
+      <div id="msp" style="height:clamp(340px,58vh,620px)"></div>
+    </div>
+    <div class="card" style="margin-top:12px;padding:10px 12px" id="msres"></div>
+  </div>
+  <div class="side" id="msside">
+    <section>
+      <h2>Data</h2>
+      <div class="drop" id="msdrop">
+        <p>Drop Mott–Schottky files: potential with Z′ and Z″ (one or several frequencies), with capacitance, or with C⁻²</p>
+        <div class="bar" style="justify-content:center;margin:0"><button class="btn dark" id="mspick">Choose files</button><button class="btn" id="mspastebtn">Paste data</button></div>
+        <input type="file" id="msfile" multiple class="vh" tabindex="-1" aria-hidden="true">
+      </div>
+      <div id="mspastebox" class="hide">
+        <p class="mut">Paste columns, for example: potential (V), frequency (Hz), Z′, Z″; or potential, C.</p>
+        <textarea id="mspaste" rows="6" spellcheck="false"></textarea>
+        <div class="bar"><button class="btn dark" id="mspasteok">Read pasted data</button><button class="btn" id="mspastex">Cancel</button></div>
+      </div>
+      <div id="msimp" class="hide">
+        <h3 id="msimpn"></h3>
+        <p class="mut" id="msimpq"></p>
+        <div class="grid2">
+          <label class="f">Columns contain<select id="mst"><option value="z">Potential, Z′, Z″</option><option value="c">Potential, capacitance</option><option value="c2">Potential, C⁻²</option></select></label>
+          <label class="f">Potential column<select id="mse"></select></label>
+          <label class="f">Potential unit<select id="mseu"><option value="V">V</option><option value="mV">mV</option></select></label>
+          <label class="f">Frequency column<select id="msfc"></select></label>
+          <label class="f" id="msfvl">Frequency (Hz) if no column<input id="msfv" inputmode="decimal" autocomplete="off" placeholder="e.g. 1000"></label>
+          <label class="f"><span id="msal">Z′ column</span><select id="msa"></select></label>
+          <label class="f" id="msbl">Z″ column<select id="msb"></select></label>
+          <label class="f">Current column (for iR correction)<select id="msic"></select></label>
+          <label class="f" id="msiul">Current unit<select id="msiu"><option value="1">A</option><option value="1e-3">mA</option><option value="1e-6">µA</option><option value="1e-9">nA</option><option value="1e-3/cm2">mA cm⁻²</option><option value="1e-6/cm2">µA cm⁻²</option></select></label>
+          <label class="f" id="mscul">Capacitance unit<select id="mscu"><option value="1">F</option><option value="1e-3">mF</option><option value="1e-6">µF</option><option value="1e-9">nF</option></select></label>
+        </div>
+        <label class="chk" id="msnegl"><input type="checkbox" id="msneg"> Z″ column holds −Z″ (flip sign)</label>
+        <label class="chk"><input type="checkbox" id="msspec"> Values are already per cm² (Ω·cm², F·cm⁻² or cm⁴·F⁻²)</label>
+        <div class="scroll"><table id="msprev"></table></div>
+        <div class="bar"><button class="btn dark" id="msiadd">Add</button><button class="btn" id="msiall">Add all remaining like this</button><button class="btn" id="msiskip">Skip</button></div>
+      </div>
+      <ul class="dsl" id="msl"></ul>
+    </section>
+    <section>
+      <h2>Material and electrode</h2>
+      <div class="grid2">
+        <label class="f">Electrode area (cm²)<input id="msarea" inputmode="decimal" autocomplete="off" placeholder="1"></label>
+        <label class="f">Relative permittivity ε<input id="mseps" list="epsl" inputmode="decimal" autocomplete="off" placeholder="needed for N"></label>
+        <label class="f">Temperature (K)<input id="msT" inputmode="decimal" autocomplete="off" placeholder="298.15"></label>
+        <label class="f">Semiconductor type<select id="mstype"><option value="auto">From the slope sign</option><option value="n">n-type</option><option value="p">p-type</option></select></label>
+      </div>
+      <datalist id="epsl"><option value="11.7">Si</option><option value="12.9">GaAs</option><option value="8.9">CdS</option><option value="8.5">ZnO</option><option value="68">BiVO₄, commonly used</option><option value="80">α-Fe₂O₃, commonly used</option></datalist>
+      <label class="f" style="margin-top:10px">Capacitance from impedance<select id="mscm"><option value="ser">Series RC: C = −1/(ωZ″)</option><option value="par">Parallel RC: C = −Z″/(ω|Z|²)</option></select></label>
+      <p class="mut" style="margin-top:8px">Permittivity values vary across the literature; enter the one you cite. Area-specific capacitance is C/A unless the file is already per cm².</p>
+    </section>
+    <section>
+      <h2>iR drop correction</h2>
+      <label class="chk"><input type="checkbox" id="msir"> Correct the potentials: E = E<sub>applied</sub> − I·R<sub>u</sub></label>
+      <div class="grid2">
+        <label class="f">R<sub>u</sub> from<select id="msrum"><option value="val">The value below</option><option value="z">Z′ of each point (impedance data)</option></select></label>
+        <label class="f" id="msrul">Uncompensated resistance R<sub>u</sub> (Ω)<input id="msru" inputmode="decimal" autocomplete="off" placeholder="e.g. 25"></label>
+        <label class="f">Already compensated by the potentiostat (%)<input id="mscomp" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+        <label class="f">Current if the data have no current column (mA)<input id="msI" inputmode="decimal" autocomplete="off" placeholder="none"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="msineg"> Flip the current sign (my potentiostat records anodic current as negative)</label>
+      <div class="bar"><button class="btn" id="msrueis">R<sub>u</sub> from the EIS tab</button><button class="btn" id="msruz">R<sub>u</sub> from Z′ of these data</button></div>
+      <p id="msirtxt" class="mut" style="margin-top:10px"></p>
+      <p class="mut">Anodic current counts as positive. R<sub>u</sub> from the EIS tab is the fitted series resistance of the selected dataset, or its high-frequency Z′ if it has no fit. If you set a percentage of iR compensation on the potentiostat, only the remaining part is corrected here. Turning the correction on moves the points, so check the fit range afterwards.</p>
+    </section>
+    <section>
+      <h2>Potential scale</h2>
+      <div class="grid2">
+        <label class="f">Measured against<select id="msref"><option value="meas">Unknown reference</option><option value="agcl">Ag/AgCl, sat. KCl</option><option value="agcl3">Ag/AgCl, 3 M KCl</option><option value="sce">SCE</option><option value="hgo">Hg/HgO, 1 M KOH</option><option value="she">SHE or NHE</option><option value="custom">Other reference</option><option value="rhe">RHE</option></select></label>
+        <label class="f">Reference potential vs SHE (V)<input id="msE0" inputmode="decimal" autocomplete="off"></label>
+        <label class="f">Electrolyte pH<input id="msph" inputmode="decimal" autocomplete="off" placeholder="7"></label>
+        <label class="f">Plot against<select id="msscale"><option value="meas">The reference used</option><option value="she">SHE</option><option value="rhe">RHE</option></select></label>
+        <label class="f" id="msconvl">RHE conversion<select id="msconv"><option value="nernst">From reference potential and pH</option><option value="cal">Calibrated offset I measured</option></select></label>
+        <label class="f" id="mscall">Offset E<sub>RHE</sub> − E<sub>measured</sub> (V)<input id="mscal" inputmode="decimal" autocomplete="off" placeholder="e.g. 0.962"></label>
+      </div>
+      <p id="msconvtxt" class="mut" style="margin-top:10px"></p>
+      <p class="mut">The reference potential box shows the usual value for the chosen electrode; type your own if your electrode differs (aged filling solution, different KCl concentration, temperature, or a value you calibrated). With a calibrated offset, for example from a hydrogen-saturated Pt measurement, no pH term is added. The fit range and depletion-width potentials move with the scale.</p>
+    </section>
+    <section>
+      <h2>Linear fit range</h2>
+      <div class="grid2">
+        <label class="f">From (V, plotted scale)<input id="mslo" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+        <label class="f">To (V, plotted scale)<input id="mshi" inputmode="decimal" autocomplete="off" placeholder="auto"></label>
+      </div>
+      <div class="bar"><button class="btn" id="msauto">Find the linear region automatically</button></div>
+      <p class="mut">Leave both empty and each curve gets its own best straight section: the window, at least a third of the points long, with the highest R².</p>
+    </section>
+    <section>
+      <h2>Depletion width</h2>
+      <label class="f">Potentials for W (V, plotted scale)<input id="msWE" autocomplete="off" placeholder="e.g. 0.5, 1.23; empty = end of the fit range"></label>
+      <p class="mut" style="margin-top:8px">W = √(2εε₀(E − E<sub>fb</sub> − kT/e)/(eN)) for n-type, and with (E<sub>fb</sub> − E − kT/e) for p-type, using the fitted E<sub>fb</sub> and N. At potentials with no band bending W is not defined. The data export also lists W = εε₀/C at every measured point.</p>
+    </section>
+    <div id="msstyslot"></div>
+    <section>
+      <h2>Export</h2>
+      <div class="bar"><button class="btn" id="mspng">Save PNG</button><button class="btn" id="mssvg">Save SVG</button><button class="btn" id="mscres">Copy results</button><button class="btn" id="mscdat">Copy C⁻² data</button></div>
+      <p id="msx" class="mut" aria-live="polite"></p>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>{if(v==null||!isFinite(v))return'–';const a=Math.abs(v);if(a!==0&&(a<1e-3||a>=1e5))return v.toExponential(4).replace(/\.?0+e/,'e');return String(+v.toPrecision(5))};
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const TAU=2*Math.PI;
+const num=s=>{const v=parseFloat(String(s).replace(',','.'));return isFinite(v)?v:null};
+
+/* ---------- complex arithmetic: z = [re, im] ---------- */
+const ca=(a,b)=>[a[0]+b[0],a[1]+b[1]];
+const cm=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
+const cd=(a,b)=>{const d=b[0]*b[0]+b[1]*b[1];return[(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d]};
+const ci=b=>cd([1,0],b);
+const csq=z=>{const r=Math.hypot(z[0],z[1]);const re=Math.sqrt((r+z[0])/2);let im=Math.sqrt(Math.max(0,(r-z[0])/2));if(z[1]<0)im=-im;return[re,im]};
+const cth=z=>{const x=z[0],y=z[1];if(x>20)return[1,0];if(x<-20)return[-1,0];const d=Math.cosh(2*x)+Math.cos(2*y);return[Math.sinh(2*x)/d,Math.sin(2*y)/d]};
+const jwp=(x,P)=>{const m=x**P,a=P*Math.PI/2;return[m*Math.cos(a),m*Math.sin(a)]}; // (j·x)^P
+const sc=(k,z)=>[k*z[0],k*z[1]];
+
+/* ---------- circuit elements; a = power of electrode area in the area-specific value ---------- */
+const EL={
+  R:{p:[''],d:[100],a:[1],u:['Ω'],un:['Ω·cm²'],z:(w,v)=>[v[0],0]},
+  C:{p:[''],d:[1e-6],a:[-1],u:['F'],un:['F·cm⁻²'],z:(w,v)=>[0,-1/(w*v[0])]},
+  L:{p:[''],d:[1e-7],a:[1],u:['H'],un:['H·cm²'],z:(w,v)=>[0,w*v[0]]},
+  CPE:{p:['T','P'],d:[1e-5,.9],a:[-1,0],u:['F·s^(P−1)','exponent, 0–1'],un:['F·s^(P−1)·cm⁻²','exponent, 0–1'],z:(w,v)=>ci(sc(v[0],jwp(w,v[1])))},
+  W:{p:[''],d:[50],a:[1],u:['Ω·s^−½'],un:['Ω·cm²·s^−½'],z:(w,v)=>{const s=v[0]/Math.sqrt(w);return[s,-s]}},
+  Ws:{p:['R','T','P'],d:[100,1,.5],a:[1,0,0],u:['Ω','s','exponent, 0.5 ideal'],un:['Ω·cm²','s','exponent, 0.5 ideal'],z:(w,v)=>{const x=jwp(w*v[1],v[2]);return sc(v[0],cd(cth(x),x))}},
+  Wo:{p:['R','T','P'],d:[100,1,.5],a:[1,0,0],u:['Ω','s','exponent, 0.5 ideal'],un:['Ω·cm²','s','exponent, 0.5 ideal'],z:(w,v)=>{const x=jwp(w*v[1],v[2]);return sc(v[0],ci(cm(cth(x),x)))}},
+  G:{p:['R','T'],d:[100,1e-3],a:[1,0],u:['Ω','s'],un:['Ω·cm²','s'],z:(w,v)=>sc(v[0],ci(csq([1,w*v[1]])))}
+};
+const pname=(e,p)=>p?e.name+'-'+p:e.name;
+
+/* ---------- circuit library ---------- */
+const LIB=[
+ ['Basic','Ideal RC arc','R0-p(R1,C1)','Series resistance plus one ideal semicircle.'],
+ ['Basic','Depressed arc','R0-p(R1,CPE1)','One flattened semicircle; the usual starting point.'],
+ ['Basic','Blocking electrode','R0-CPE1','Series resistance and a near-vertical capacitive line: ideally polarisable electrode.'],
+ ['Basic','Arc with lead inductance','L1-R0-p(R1,CPE1)','Inductive tail at high frequency from cables or a wound cell.'],
+ ['Basic','Leaky dielectric','p(R1,CPE1)','A single relaxation with no series resistance.'],
+ ['Diffusion','Randles, semi-infinite Warburg','R0-p(R1-W1,CPE1)','Charge transfer plus planar diffusion (45° line); redox probes and biosensors.'],
+ ['Diffusion','Randles, ideal capacitor','R0-p(R1-W1,C1)','The textbook Randles cell.'],
+ ['Diffusion','Randles, finite open Warburg','R0-p(R1-Wo1,CPE1)','Diffusion into a closed layer: the line turns vertical at low frequency.'],
+ ['Diffusion','Randles, finite short Warburg','R0-p(R1-Ws1,CPE1)','Diffusion through a layer to a sink: the line returns to the real axis.'],
+ ['Batteries','SEI, charge transfer, diffusion','R0-p(R1,CPE1)-p(R2-Wo1,CPE2)','Li-ion electrode: surface film arc, charge-transfer arc, solid-state diffusion.'],
+ ['Batteries','Two arcs then diffusion','R0-p(R1,CPE1)-p(R2,CPE2)-Wo1','Film and charge-transfer arcs followed by finite diffusion and the capacitive rise.'],
+ ['Batteries','Symmetric cell, two interfaces','R0-p(R1,CPE1)-p(R2,CPE2)','Li‖Li or other symmetric cells: interphase and charge-transfer arcs.'],
+ ['Batteries','Full cell with inductance','L1-R0-p(R1,CPE1)-p(R2-Wo1,CPE2)','Coin or pouch cell measured through long leads.'],
+ ['Solid electrolytes','Bulk, grain boundary, electrode','R0-p(R1,CPE1)-p(R2,CPE2)-CPE3','Ceramic or polymer electrolyte with blocking electrodes (brick-layer model).'],
+ ['Solid electrolytes','Bulk and electrode','p(R1,CPE1)-CPE2','Single crystal or glass: one bulk arc and the electrode spike.'],
+ ['Solid electrolytes','Bulk and grain boundary','p(R1,CPE1)-p(R2,CPE2)','Two arcs with no electrode response in the range.'],
+ ['Corrosion and coatings','Bare metal corrosion','R0-p(R1,CPE1)','Solution resistance, polarisation resistance, double layer.'],
+ ['Corrosion and coatings','Coated metal','R0-p(CPE1,R1-p(R2,CPE2))','Coating capacitance and pore resistance, with corrosion underneath.'],
+ ['Corrosion and coatings','Coating with diffusion','R0-p(CPE1,R1-p(R2-W1,CPE2))','As above, with mass transport through the pores.'],
+ ['Corrosion and coatings','Inductive loop, adsorption','R0-p(CPE1,R1,R2-L1)','Low-frequency inductive loop from adsorbed intermediates or pitting.'],
+ ['Fuel cells and SOFC','Gerischer cathode','R0-p(R1,CPE1)-G1','Mixed-conducting cathode such as LSCF, with an interface arc.'],
+ ['Fuel cells and SOFC','Anode and cathode','L1-R0-p(R1,CPE1)-p(R2,CPE2)','Full cell with two electrode arcs and lead inductance.'],
+ ['Fuel cells and SOFC','Three processes','R0-p(R1,CPE1)-p(R2,CPE2)-p(R3,CPE3)','Charge transfer, gas diffusion and conversion arcs.'],
+ ['Electrocatalysis and photoelectrodes','Adsorbed intermediate','R0-p(CPE1,R1-p(R2,CPE2))','HER or OER with an adsorbed intermediate: two nested time constants.'],
+ ['Electrocatalysis and photoelectrodes','Surface states','R0-p(C1,R1-p(R2,C2))','Photoelectrode with bulk capacitance, trapping and surface-state charge transfer.'],
+ ['Electrocatalysis and photoelectrodes','Film plus charge transfer','R0-p(R1,CPE1)-p(R2,CPE2)','Catalyst layer or oxide film in series with the reaction.'],
+ ['Supercapacitors and porous electrodes','Porous electrode (transmission line)','R0-Wo1','de Levie pore: a 45° region, then the capacitive line.'],
+ ['Supercapacitors and porous electrodes','Contact arc plus pores','R0-p(R1,CPE1)-Wo1','Contact or charge-transfer arc followed by the pore response.'],
+ ['Supercapacitors and porous electrodes','Double-layer capacitor','R0-p(R1,CPE1)-CPE2','ESR, interfacial arc and the capacitive line.'],
+].map(([cat,n,c,u])=>({cat,n,c,u}));
+
+/* ---------- circuit string: R0-p(R1,CPE1)-Wo1 ---------- */
+function parse(str){
+  const s=str.replace(/\s+/g,'');if(!s)return null;let i=0;const names=new Set();
+  const err=m=>{throw new Error(m+' at character '+(i+1))};
+  function ser(){const c=[item()];while(s[i]==='-'){i++;c.push(item())}return c.length>1?{t:'s',c}:c[0]}
+  function item(){
+    if(s[i]==='p'&&s[i+1]==='('){i+=2;const c=[ser()];while(s[i]===','){i++;c.push(ser())}if(s[i]!==')')err('Expected “)”');i++;return c.length>1?{t:'p',c}:c[0]}
+    const m=/^(CPE|Ws|Wo|W|R|C|L|Q|G)([A-Za-z0-9_]*)/.exec(s.slice(i));
+    if(!m)err(i>=s.length?'Circuit ends too early':'Unknown element “'+s.slice(i,i+4)+'”');
+    if(names.has(m[0]))err('Duplicate name “'+m[0]+'”');
+    names.add(m[0]);i+=m[0].length;return{t:'e',type:m[1]==='Q'?'CPE':m[1],name:m[0]};
+  }
+  const t=ser();if(i<s.length)err('Unexpected “'+s[i]+'”');return norm(t);
+}
+function norm(n){if(n.t==='e')return n;const c=[];for(const k of n.c.map(norm)){if(k.t===n.t)c.push(...k.c);else c.push(k)}return c.length===1?c[0]:{t:n.t,c}}
+function ser(n){if(!n)return'';if(n.t==='e')return n.name;if(n.t==='s')return n.c.map(ser).join('-');return'p('+n.c.map(ser).join(',')+')'}
+function elems(n,o=[]){if(!n)return o;if(n.t==='e')o.push(n);else n.c.forEach(k=>elems(k,o));return o}
+function params(n){return elems(n).flatMap(e=>EL[e.type].p.map((p,k)=>({n:pname(e,p),e,k,d:EL[e.type].d[k],ae:EL[e.type].a[k],exp:p==='P'})))}
+const unitOf=p=>(S.norm?EL[p.e.type].un:EL[p.e.type].u)[p.k];
+function zt(n,w,V){
+  if(n.t==='e'){const d=EL[n.type];return d.z(w,d.p.map(p=>V[pname(n,p)]))}
+  if(n.t==='s'){let z=[0,0];for(const k of n.c)z=ca(z,zt(k,w,V));return z}
+  let y=[0,0];for(const k of n.c)y=ca(y,ci(zt(k,w,V)));return ci(y);
+}
+const TC=new Map();
+function treeOf(c){if(!TC.has(c)){let t=null;try{t=parse(c)}catch(e){}TC.set(c,t)}return TC.get(c)}
+
+/* ---------- linear algebra ---------- */
+function solve(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
+  for(let k=0;k<n;k++){let p=k;for(let i=k+1;i<n;i++)if(Math.abs(M[i][k])>Math.abs(M[p][k]))p=i;
+    if(!(Math.abs(M[p][k])>1e-300))return null;[M[k],M[p]]=[M[p],M[k]];
+    for(let i=k+1;i<n;i++){const f=M[i][k]/M[k][k];if(f)for(let j=k;j<=n;j++)M[i][j]-=f*M[k][j]}}
+  const x=new Array(n);for(let k=n-1;k>=0;k--){let s=M[k][n];for(let j=k+1;j<n;j++)s-=M[k][j]*x[j];x[k]=s/M[k][k]}
+  return x.every(isFinite)?x:null}
+function inv(A){const n=A.length;const o=[];for(let j=0;j<n;j++){const e=new Array(n).fill(0);e[j]=1;const c=solve(A,e);if(!c)return null;o.push(c)}return A.map((_,i)=>o.map(c=>c[i]))}
+function lstsq(A,b){ // Householder QR with column scaling
+  const m=A.length,n=A[0].length,s=new Array(n).fill(0);
+  for(const r of A)r.forEach((v,j)=>s[j]+=v*v);for(let j=0;j<n;j++)s[j]=Math.sqrt(s[j])||1;
+  const Q=A.map(r=>r.map((v,j)=>v/s[j])),y=b.slice();
+  for(let k=0;k<n;k++){let nr=0;for(let i=k;i<m;i++)nr+=Q[i][k]**2;nr=Math.sqrt(nr);if(!nr)continue;
+    const al=Q[k][k]>0?-nr:nr,v=new Array(m).fill(0);for(let i=k;i<m;i++)v[i]=Q[i][k];v[k]-=al;
+    let vn=0;for(let i=k;i<m;i++)vn+=v[i]**2;if(!vn)continue;
+    for(let j=k;j<n;j++){let t=0;for(let i=k;i<m;i++)t+=v[i]*Q[i][j];t=2*t/vn;for(let i=k;i<m;i++)Q[i][j]-=t*v[i]}
+    let t=0;for(let i=k;i<m;i++)t+=v[i]*y[i];t=2*t/vn;for(let i=k;i<m;i++)y[i]-=t*v[i]}
+  const x=new Array(n).fill(0);for(let k=n-1;k>=0;k--){let t=y[k];for(let j=k+1;j<n;j++)t-=Q[k][j]*x[j];x[k]=Math.abs(Q[k][k])>1e-13?t/Q[k][k]:0}
+  return x.map((v,j)=>v/s[j])}
+
+/* ---------- data views: area-specific impedance when normalising ---------- */
+const VC=new WeakMap();
+const areaOf=d=>{const a=num(d&&d.area);return a&&a>0?a:1};
+function view(d){if(!d)return d;const A=S.norm?areaOf(d):1;if(A===1)return d;const c=VC.get(d);if(c&&c.A===A&&c.n===d.re.length)return c.v;
+  const v=Object.create(d);v.re=d.re.map(x=>x*A);v.im=d.im.map(x=>x*A);VC.set(d,{A,n:d.re.length,v});return v}
+
+/* ---------- complex nonlinear least squares ---------- */
+function inRange(d,i){const lo=parseFloat(d.fmin),hi=parseFloat(d.fmax);return!(isFinite(lo)&&d.f[i]<lo)&&!(isFinite(hi)&&d.f[i]>hi)}
+const used=(d,i)=>!d.mask[i]&&inRange(d,i);
+const usedIdx=d=>d.f.map((_,i)=>i).filter(i=>used(d,i));
+function weights(w,a,b,z){ // square roots of the weights, computed without overflow
+  const m=Math.hypot(a,b),q=Math.hypot(z[0],z[1]);let r;switch(w){
+  case'unit':r=[1,1];break;case'dmod':r=[1/m,1/m];break;case'cmod':r=[1/q,1/q];break;
+  case'dprop':r=[1/Math.max(Math.abs(a),1e-4*m),1/Math.max(Math.abs(b),1e-4*m)];break;
+  case'cprop':r=[1/Math.max(Math.abs(z[0]),1e-4*q),1/Math.max(Math.abs(z[1]),1e-4*q)];break}
+  return r[0]>0&&r[1]>0&&isFinite(r[0])&&isFinite(r[1])?r:null}
+function makeRes(t,d,V,free,opt,links){
+  const I=usedIdx(d),W=I.map(i=>TAU*d.f[i]);
+  return x=>{const v={...V};free.forEach((p,k)=>v[p.n]=p.log?Math.exp(x[k]):x[k]);for(const[n,l]of links)v[n]=v[l];const r=[];
+    for(let k=0;k<I.length;k++){const i=I[k],z=zt(t,W[k],v),a=d.re[i],b=d.im[i],sw=weights(opt.w,a,b,z);if(!sw)return null;
+      if(opt.dt!=='i')r.push(sw[0]*(a-z[0]));if(opt.dt!=='r')r.push(sw[1]*(b-z[1]))}
+    for(const q of r)if(!isFinite(q))return null;return r}}
+function lm(res,x,maxIt,free){
+  const n=x.length,ss=r=>{let s=0;for(const q of r)s+=q*q;return s};
+  const cl=x=>x.map((q,j)=>Math.min(free[j].hi,Math.max(free[j].lo,q)));
+  x=cl(x);let r=res(x);if(!r)return null;let S=ss(r),lam=1e-3,it=0;
+  const jac=(x,r)=>{const J=r.map(()=>new Float64Array(n));
+    for(let j=0;j<n;j++){const h=free[j].log?1e-6:1e-6*(Math.abs(x[j])||1e-6);const xx=x.slice();xx[j]+=h;let rr=xx[j]<=free[j].hi?res(xx):null,st=h;
+      if(!rr){xx[j]=x[j]-h;rr=res(xx);st=-h}if(!rr)continue;for(let i=0;i<r.length;i++)J[i][j]=(rr[i]-r[i])/st}return J};
+  const ne=J=>{const A=Array.from({length:n},()=>new Array(n).fill(0)),g=new Array(n).fill(0);
+    for(let i=0;i<J.length;i++){const Ji=J[i];for(let j=0;j<n;j++){if(!Ji[j])continue;g[j]+=Ji[j]*r[i];for(let k=j;k<n;k++)A[j][k]+=Ji[j]*Ji[k]}}
+    for(let j=0;j<n;j++)for(let k=0;k<j;k++)A[j][k]=A[k][j];return{A,g}};
+  let J=jac(x,r),done=false,slow=0;
+  for(;it<maxIt&&!done;it++){
+    const{A,g}=ne(J);const dm=Math.max(...A.map((q,j)=>q[j]))||1;let ok=false;
+    while(lam<1e16){
+      const M=A.map((q,j)=>q.map((v,k)=>j===k?v*(1+lam)+lam*1e-12*dm:v));
+      const dx=solve(M,g.map(q=>-q));if(!dx){lam*=10;continue}
+      const xn=cl(x.map((q,j)=>q+dx[j])),rn=res(xn),Sn=rn?ss(rn):Infinity;
+      if(Sn<S){const rel=(S-Sn)/S;x=xn;r=rn;S=Sn;lam=Math.max(lam/10,1e-12);ok=true;slow=rel<1e-6?slow+1:0;if(rel<1e-10||slow>=5)done=true;break}
+      lam*=10}
+    if(!ok)break;J=jac(x,r)}
+  J=jac(x,r);return{x,S,it,A:ne(J).A}}
+const isFree=q=>q&&(q.m==='+'||q.m==='±');
+function linksOf(pl,P){return pl.filter(p=>P[p.n].m==='L'&&P[P[p.n].link]&&P[P[p.n].link].m!=='L').map(p=>[p.n,P[p.n].link])}
+
+async function runFit(d0,startV,opt,status){
+  const t=tree;if(!t)throw new Error('Define a circuit first');
+  const d=view(d0),pl=params(t),V={},free=[],links=linksOf(pl,S.par);
+  for(const p of pl){const q=S.par[p.n];let v=startV&&isFinite(startV[p.n])?startV[p.n]:q.v;
+    if(q.m==='+'&&!(v>0))v=Math.abs(v)||p.d;
+    if(isFree(q)){const lg=q.m==='+',lo=num(q.lo),hi=num(q.hi);
+      const L=lo==null?-Infinity:lg?(lo>0?Math.log(lo):-Infinity):lo,H=hi==null?Infinity:lg?(hi>0?Math.log(hi):-Infinity):hi;
+      if(lo!=null&&v<lo)v=lo;if(hi!=null&&v>hi)v=hi;free.push({n:p.n,log:lg,exp:p.exp,lo:L,hi:H})}
+    V[p.n]=v}
+  if(!free.length)throw new Error('No free parameters: set at least one to Free');
+  const I=usedIdx(d),m=I.length*(opt.dt==='c'?2:1);
+  if(m<=free.length)throw new Error('Too few points in the fit range for '+free.length+' free parameters');
+  const res=makeRes(t,d,V,free,opt,links),x0=free.map(p=>p.log?Math.log(V[p.n]):V[p.n]);
+  // Restarts use a fixed seed, so the same data and starting values always give the same answer.
+  // Solutions whose χ² is within TIE of the lowest are equally good: keep the one closest to the starting values,
+  // so each element keeps the role the starting values gave it (e.g. R1 stays on the high-frequency arc).
+  const rnd=mulberry(20260518),TIE=.01,dist=x=>x.reduce((a,q,j)=>{const p=free[j],u=p.log?q-x0[j]:(q-x0[j])/(Math.abs(x0[j])||1);return a+u*u},0);
+  let first=lm(res,x0,opt.it,free),tot=first?first.it:0,best=first;const cand=first?[first]:[];
+  for(let k=0;k<opt.ms;k++){
+    status&&status(`Restart ${k+1} of ${opt.ms}…`);await tick();
+    const bx=k%2&&best?best.x:x0;
+    const xs=bx.map((q,j)=>{const p=free[j],u=rnd()*2-1;if(p.exp)return p.log?q+u*Math.log(1.4):q*(1+.3*u);return p.log?q+u*Math.log(10)*1.3:q*(1+.8*u)});
+    const r=lm(res,xs,Math.min(opt.it,80),free);if(r){tot+=r.it;cand.push(r);if(!best||r.S<best.S)best=r}}
+  let alt=null;
+  if(best&&opt.ms){status&&status('Refining the best result…');await tick();
+    const ref=r=>{if(r===first&&r.S<=best.S*(1+TIE))return r;const q=lm(res,r.x,opt.it,free);if(q){tot+=q.it;return q.S<=r.S?q:r}return r};
+    const ties=cand.filter(r=>r.S<=best.S*(1+TIE)).sort((a,b)=>dist(a.x)-dist(b.x));best=ref(ties[0]);
+    // also refine the lowest-χ² candidate: it may beat the near one clearly once converged
+    const low=cand.reduce((a,r)=>r.S<a.S?r:a);if(low!==ties[0]){const q=ref(low);if(q.S<best.S*(1-TIE))best=q;else alt=q}
+    // report an equally good solution that differs a lot from the chosen one
+    const far=r=>r.x.some((q,j)=>free[j].log?Math.abs(q-best.x[j])>Math.log(1.2):Math.abs(q-best.x[j])>.2*(Math.abs(best.x[j])||1));
+    if(alt&&!(alt.S<=best.S*(1+TIE)&&far(alt)))alt=null;
+    if(!alt){const o=ties.slice(1).find(far);if(o){const q=ref(o);if(q.S<=best.S*(1+TIE)&&far(q))alt=q}}}
+  if(!best)throw new Error('The model could not be evaluated with these starting values');
+  const nu=m-free.length,C=inv(best.A),vals={...V},err={},lim=[];
+  free.forEach((p,j)=>{const x=best.x[j],v=p.log?Math.exp(x):x;vals[p.n]=v;const sx=C&&C[j][j]>0?Math.sqrt(C[j][j]*best.S/nu):NaN;err[p.n]=p.log?v*sx:sx;
+    if(Math.abs(x-p.lo)<1e-9*(1+Math.abs(x))||Math.abs(x-p.hi)<1e-9*(1+Math.abs(x)))lim.push(p.n)});
+  for(const[n,l]of links){vals[n]=vals[l];err[n]=err[l]}
+  let rr=0;for(const i of I){const z=zt(t,TAU*d.f[i],vals),q=z[0]*z[0]+z[1]*z[1];rr+=((d.re[i]-z[0])**2+(d.im[i]-z[1])**2)/q}
+  let altv=null;if(alt){altv={};free.forEach((p,j)=>{const x=alt.x[j];altv[p.n]=p.log?Math.exp(x):x});altv.chi2=alt.S/nu}
+  return{vals,err,lim,alt:altv,S:best.S,chi2:best.S/nu,nu,n:I.length,nf:free.length,it:tot,starts:opt.ms+1,rr:Math.sqrt(rr/I.length)*100,w:opt.w,dt:opt.dt,circuit:ser(t),norm:!!S.norm,area:areaOf(d0)}}
+
+/* ---------- Lin-KK (Schönleber 2014) ---------- */
+function linkk(d0,Mfix){
+  const d=view(d0),I=usedIdx(d);if(I.length<6)throw new Error('Need at least 6 points in the fit range');
+  const w=I.map(i=>TAU*d.f[i]),Z=I.map(i=>[d.re[i],d.im[i]]),wt=Z.map(z=>1/Math.hypot(z[0],z[1]));
+  const t1=1/Math.max(...w),t2=1/Math.min(...w),N=I.length;let o=null;
+  const Mmax=Math.min(N-3,100),M0=Math.min(Mmax,Math.max(1,Math.ceil(2*Math.log10(t2/t1))));let low=0,keep=null;
+  for(let M=Mfix||M0;M<=(Mfix||Mmax);M++){
+    const tau=Array.from({length:M},(_,k)=>M===1?t1:Math.exp(Math.log(t1)+k*(Math.log(t2)-Math.log(t1))/(M-1)));
+    const A=[],b=[];
+    for(let i=0;i<N;i++){const q=wt[i],rr=[q,0,0],ri=[0,w[i]*q,-q/w[i]];
+      for(const t of tau){const x=w[i]*t,den=1+x*x;rr.push(q/den);ri.push(-q*x/den)}
+      A.push(rr,ri);b.push(Z[i][0]*q,Z[i][1]*q)}
+    const sol=lstsq(A,b),Rk=sol.slice(3);let pos=0,neg=0;for(const r of Rk)r>=0?pos+=r:neg-=r;
+    o={M,mu:pos?1-neg/pos:0,sol,tau};if(o.mu<=.85){if(!low)keep=o;if(++low>=2){o=keep;break}}else low=0}
+  const dr=[],di=[];let chi=0,mx=0,mf=0;
+  I.forEach((i,k)=>{let z=[o.sol[0],w[k]*o.sol[1]-o.sol[2]/w[k]];o.tau.forEach((t,j)=>{const x=w[k]*t,den=1+x*x;z=ca(z,[o.sol[j+3]/den,-o.sol[j+3]*x/den])});
+    const m=Math.hypot(...Z[k]),a=(Z[k][0]-z[0])/m,b=(Z[k][1]-z[1])/m;dr.push(a*100);di.push(b*100);chi+=a*a+b*b;
+    const e=Math.max(Math.abs(a),Math.abs(b))*100;if(e>mx){mx=e;mf=d.f[i]}});
+  return{M:o.M,mu:o.mu,f:I.map(i=>d.f[i]),dr,di,chi,mx,mf,rms:Math.sqrt(chi/(2*N))*100}}
+
+/* ---------- state ---------- */
+const KEY='eislab.v1';
+const S={ds:[],cur:null,circuit:'',par:{},opt:{w:'cmod',dt:'c',it:300,ms:10},sel:null,chain:true,norm:false,lib:[],
+  sty:{p:'screen',pal:'classic',mk:'filled',leg:'tr',un:'slash',grid:true,ofit:true,dpi:600,bv:'bode2',fam:'',fsz:null,msz:null,lwz:null,fitc:'',fitd:'solid',flab:'off',flpos:'top right',flall:false}};
+let tree=null,plist=[],hist=[],pend=[],kk={},busy=false,DL=null,SL=null,libCur='';
+try{window.claude?.use?.('downloads')?.then(x=>{DL=x},()=>{})}catch(e){}
+const cur=()=>S.ds.find(d=>d.id===S.cur)||null;
+const snap=()=>({ds:S.ds,cur:S.cur,circuit:S.circuit,par:S.par,opt:S.opt,sel:S.sel,chain:S.chain,norm:S.norm,lib:S.lib,sty:S.sty,ms:S.ms});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
+function push(){hist.push(JSON.stringify({circuit:S.circuit,par:S.par,sel:S.sel}));if(hist.length>100)hist.shift()}
+function undo(){const h=hist.pop();if(!h)return note('Nothing to undo','fstat');const o=JSON.parse(h);S.par=o.par;S.sel=o.sel;setCircuit(o.circuit);renderAll()}
+function note(t,id='xstat'){$(id).textContent=t}
+
+function setCircuit(str){
+  try{const t=parse(str);tree=t;S.circuit=ser(t);$('cerr').textContent=''}
+  catch(e){$('cerr').textContent=e.message;return false}
+  plist=params(tree);const np={};for(const p of plist)np[p.n]=S.par[p.n]||{v:p.d,m:'+'};
+  for(const n in np)if(np[n].m==='L'&&(!np[np[n].link]||np[np[n].link].m==='L'))np[n]={...np[n],m:'f'};
+  S.par=np;if(S.sel&&!elems(tree).some(e=>e.name===S.sel))S.sel=null;if(SL&&!np[SL.n])SL=null;return true}
+const vals=()=>{const V={};for(const p of plist)V[p.n]=S.par[p.n].v;for(const[n,l]of linksOf(plist,S.par))V[n]=V[l];return V};
+
+/* ---------- area normalisation ---------- */
+function scaleFit(d,r){if(!d.fit||r===1)return;const t=treeOf(d.fit.circuit);if(!t)return;
+  for(const p of params(t)){if(d.fit.vals[p.n]!=null)d.fit.vals[p.n]*=r**p.ae;if(d.fit.alt&&d.fit.alt[p.n]!=null)d.fit.alt[p.n]*=r**p.ae;if(isFinite(d.fit.err[p.n]))d.fit.err[p.n]*=r**p.ae}}
+function scalePar(r){if(r===1)return;for(const p of plist){const q=S.par[p.n],k=r**p.ae;q.v*=k;if(num(q.lo)!=null)q.lo=String(num(q.lo)*k);if(num(q.hi)!=null)q.hi=String(num(q.hi)*k)}}
+function setNorm(on){if(on===S.norm)return;push();const dir=on?1:-1;scalePar(areaOf(cur())**dir);
+  for(const d of S.ds)if(d.fit){scaleFit(d,areaOf(d)**dir);d.fit.norm=on;d.fit.area=areaOf(d)}
+  S.norm=on;renderAll()}
+function setArea(d,a){const old=areaOf(d);d.area=a>0?a:1;const r=areaOf(d)/old;
+  if(S.norm&&r!==1){if(d===cur())scalePar(r);scaleFit(d,r);if(d.fit)d.fit.area=areaOf(d)}}
+
+/* ---------- starting values from the data ---------- */
+function peaks(f,ni){ // smoothed maxima of -Z'' that dominate half a decade either side
+  const n=ni.length,sm=ni.map((_,i)=>{let s=0,c=0;for(let j=i-2;j<=i+2;j++)if(j>=0&&j<n){s+=ni[j];c++}return s/c}),pk=[];
+  for(let i=1;i<n-2;i++){if(sm[i]<=0)continue;let top=true;for(let j=0;j<n;j++)if(j!==i&&Math.abs(Math.log10(f[j]/f[i]))<=.5&&sm[j]>sm[i]){top=false;break}
+    if(top&&!pk.some(p=>Math.abs(Math.log10(p.f/f[i]))<=.5))pk.push({f:f[i],h:sm[i]})}
+  return pk}
+function guess(){
+  const d=view(cur());if(!d||!tree)return;let I=usedIdx(d);if(I.length<3)I=d.f.map((_,i)=>i);
+  const re=I.map(i=>d.re[i]),ni=I.map(i=>-d.im[i]),f=I.map(i=>d.f[i]);
+  const mxr=Math.max(...re.map(Math.abs))||1,Rhf=Math.max(re[0],1e-4*mxr),span=Math.max(Math.max(...re)-Rhf,1e-3*mxr);
+  const els=elems(tree),first=tree.t==='e'?tree:tree.t==='s'?tree.c.find(c=>c.t==='e'&&c.type==='R'):null;
+  const wl=TAU*f[f.length-1],hasW=els.some(e=>e.type==='W'),sig=Math.max(ni[ni.length-1]*Math.sqrt(wl),1e-3),nW=els.filter(e=>e.type==='Wo'||e.type==='Ws').length;
+  const rest=hasW?Math.max(span-sig/Math.sqrt(wl),.1*span):span,nR=els.filter(e=>e.type==='R'&&e!==first).length,Rarc=rest/Math.max(nR+nW,1);
+  let pk=peaks(f,ni);if(!pk.length){const m=Math.max(...ni);pk=[{f:f[ni.indexOf(m)],h:m>0?m:Rarc/2}]}
+  const done=new Set(),set=(e,p,v)=>{const n=pname(e,p),q=S.par[n];if(isFree(q)&&isFinite(v)&&v>0)q.v=v;done.add(n)};
+  // each parallel block holding a C or CPE is one arc: R from the peak height, T from the peak frequency
+  const blocks=[];(function walk(n){if(n.t==='e')return;if(n.t==='p'&&n.c.some(k=>k.t==='e'&&(k.type==='C'||k.type==='CPE')))blocks.push(n);n.c.forEach(walk)})(tree);
+  blocks.forEach((b,j)=>{const p=j<pk.length?pk[j]:{f:pk[pk.length-1].f/30**(j-pk.length+1),h:Rarc/2};
+    const Rb=Math.min(Math.max(2.2*p.h,1e-3*mxr),2*span);
+    const r=b.c.map(k=>k.t==='e'?k:k.t==='s'?k.c.find(x=>x.t==='e'&&x.type==='R'):null).find(x=>x&&x.type==='R');
+    if(r&&!done.has(r.name))set(r,'',Rb);
+    for(const k of b.c)if(k.t==='e'&&!done.has(pname(k,k.type==='CPE'?'T':''))){
+      if(k.type==='C')set(k,'',1/(TAU*p.f*Rb));
+      if(k.type==='CPE'){set(k,'T',1/(TAU*p.f*Rb));set(k,'P',.85)}}});
+  for(const e of els){if(EL[e.type].p.every(p=>done.has(pname(e,p))))continue;
+    switch(e.type){
+      case'R':set(e,'',e===first?Rhf:Rarc);break;
+      case'C':set(e,'',1/(TAU*pk[0].f*Rarc));break;
+      case'CPE':set(e,'T',1/(TAU*pk[0].f*Rarc));set(e,'P',.85);break;
+      case'L':set(e,'',1e-7);break;
+      case'W':set(e,'',sig);break;
+      case'Ws':case'Wo':set(e,'R',Rarc);set(e,'T',1/wl);set(e,'P',.5);break;
+      case'G':set(e,'R',Rarc);set(e,'T',1/(TAU*pk[0].f));break}}}
+
+/* ---------- data import ---------- */
+function parseText(txt){
+  const L=txt.split(/\r?\n/);let start=0,zplot=false;
+  const ec=L.findIndex(l=>/^\s*End Comments/i.test(l));if(ec>=0){start=ec+1;zplot=true}
+  const tok=l=>{l=l.trim();if(!l)return[];let t;if(l.includes('\t'))t=l.split(/\t+/);else if(l.includes(';'))t=l.split(';').map(s=>s.replace(',','.'));else if(l.includes(','))t=l.split(',');else t=l.split(/\s+/);return t.map(s=>s.trim().replace(/^"|"$/g,''))};
+  const isn=s=>/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s);
+  const T=L.map((l,i)=>i<start?[]:tok(l)),nr=T.map(t=>t.length>=3&&t.every(isn));
+  let best=null;for(let i=0;i<T.length;){if(!nr[i]){i++;continue}let j=i;while(j<T.length&&nr[j]&&T[j].length===T[i].length)j++;if(!best||j-i>best[1]-best[0])best=[i,j];i=j}
+  if(!best||best[1]-best[0]<3)throw new Error('No table of numbers found: need at least 3 rows with 3 or more numeric columns');
+  const nc=T[best[0]].length,rows=T.slice(best[0],best[1]).map(t=>t.map(Number));
+  let hdr=null;for(let k=best[0]-1;k>=Math.max(start,best[0]-3);k--){if(T[k].length===nc&&!nr[k]){if(!hdr)hdr=T[k];if(T[k].some(h=>/freq/i.test(h))){hdr=T[k];break}}}
+  const nm=(hdr||[]).map(h=>h.toLowerCase().replace(/[′’`]/g,"'").replace(/″/g,"''").replace(/\s+/g,''));
+  const find=(re,not=-1)=>nm.findIndex((h,i)=>i!==not&&re.test(h));
+  let f=find(/freq|^f(\(|\/|\[|$)|^hz|\(hz\)|\[hz\]/),b=find(/z''|zimag|zim\b|z_im|imag|im\(z\)|^-?zi(\(|\[|\/|$)|^-?z2/),a=find(/z'|zreal|zre\b|z_re|real|re\(z\)|^zr(\(|\[|\/|$)|^z1/,b),fm='ri';
+  if(a<0||b<0){const m=find(/\|z\||zmod|modulus|magnitude|^\|?z\|?(\(|\[|\/|$)/),p=find(/phase|phz|theta|deg/);if(m>=0&&p>=0){fm='pol';a=m;b=p}}
+  if(zplot&&nc>=6){f=0;a=4;b=5;fm='ri'}
+  if(f<0)f=0;if(a<0)a=[0,1,2].find(k=>k!==f);if(b<0)b=[0,1,2,3].find(k=>k!==f&&k!==a);
+  const P={hdr:hdr||Array.from({length:nc},(_,i)=>'Column '+(i+1)),rows,map:{f,a,b,fmt:fm,neg:false},zplot,named:!!hdr};
+  const t=build(P,P.map);const s=t.im.slice().sort((x,y)=>x-y);if(s.length&&s[s.length>>1]>0)P.map.neg=true;
+  return P}
+function build(P,m){const f=[],re=[],im=[];
+  for(const r of P.rows){const fr=r[m.f];let x=r[m.a],y=r[m.b];if(m.fmt==='pol'){const ph=y*Math.PI/180;x=r[m.a]*Math.cos(ph);y=r[m.a]*Math.sin(ph)}if(m.neg)y=-y;
+    if(fr>0&&isFinite(x)&&isFinite(y)){f.push(fr);re.push(x);im.push(y)}}
+  const o=f.map((_,i)=>i).sort((i,j)=>f[j]-f[i]);return{f:o.map(i=>f[i]),re:o.map(i=>re[i]),im:o.map(i=>im[i])}}
+function addDs(name,P,m){const t=build(P,m);if(t.f.length<3)throw new Error(name+': fewer than 3 valid points with frequency above 0');
+  const d={id:uid(),name,...t,mask:t.f.map(()=>false),fmin:'',fmax:'',fit:null,show:true,area:cur()?.area||''};S.ds.push(d);S.cur=d.id;return d}
+async function takeFiles(files){
+  for(const fl of files){let txt;try{txt=await fl.text()}catch(e){note('Could not read '+fl.name,'fstat');continue}
+    if(/\.json$/i.test(fl.name)){try{loadSession(JSON.parse(txt))}catch(e){$('fstat').textContent=fl.name+': not a saved EIS Lab session'}continue}
+    try{pend.push({name:fl.name.replace(/\.[^.]+$/,''),P:parseText(txt)})}catch(e){$('fstat').textContent=fl.name+': '+e.message}}
+  showImp();renderAll()}
+function loadSession(o){if(!o||!Array.isArray(o.ds))throw new Error('bad');
+  for(const d of o.ds){if(!Array.isArray(d.f))continue;S.ds.push({...d,id:uid(),mask:d.mask||d.f.map(()=>false)});S.cur=S.ds[S.ds.length-1].id}
+  if(o.par)S.par={...S.par,...o.par};if(o.opt)S.opt={...S.opt,...o.opt};if(Array.isArray(o.lib))for(const c of o.lib)if(!S.lib.some(x=>x.n===c.n))S.lib.push(c);
+  if(o.sty)S.sty={...S.sty,...o.sty};if(typeof o.norm==='boolean')S.norm=o.norm;if(o.circuit){push();setCircuit(o.circuit)}
+  note('Session loaded','fstat')}
+function curMap(){return{fmt:$('ifmt').value,f:+$('icf').value,a:+$('ica').value,b:+$('icb').value,neg:$('ineg').checked}}
+function showImp(){
+  const box=$('imp');if(!pend.length){box.classList.add('hide');return}box.classList.remove('hide');
+  const{name,P}=pend[0],m=P.map;$('impn').textContent='Import '+name;
+  $('impq').textContent=(pend.length>1?pend.length+' files waiting. ':'')+P.rows.length+' rows, '+P.hdr.length+' columns'+(P.zplot?' (ZPlot .z format)':P.named?'':', no header row found')+'. Check the columns, then add.';
+  const opts=P.hdr.map((h,i)=>`<option value="${i}">${esc(h)}</option>`).join('');
+  for(const[id,v]of[['icf',m.f],['ica',m.a],['icb',m.b]]){$(id).innerHTML=opts;$(id).value=v}
+  $('ifmt').value=m.fmt;$('ineg').checked=m.neg;prevImp()}
+function prevImp(){if(!pend.length)return;const pol=$('ifmt').value==='pol';$('ila').textContent=pol?'|Z| (Ω)':'Z′ (Ω)';$('ilb').textContent=pol?'Phase (°)':'Z″ (Ω)';
+  const t=build(pend[0].P,curMap()),n=t.f.length,rows=[0,1,2,Math.floor(n/2),n-1].filter((v,i,a)=>v<n&&a.indexOf(v)===i);
+  $('iprev').innerHTML='<thead><tr><th>f / Hz</th><th>Z′ / Ω</th><th>−Z″ / Ω</th></tr></thead><tbody>'+rows.map(i=>`<tr class="num"><td>${fmt(t.f[i])}</td><td>${fmt(t.re[i])}</td><td>${fmt(-t.im[i])}</td></tr>`).join('')+`</tbody><caption class="mut" style="caption-side:bottom;text-align:left">${n} valid points; −Z″ should be mostly positive for capacitive data.</caption>`}
+function impAdd(all){const m=curMap();const take=all?pend.splice(0):[pend.shift()];
+  for(const{name,P}of take){try{addDs(name,P,all&&take.length>1?{...m}:m)}catch(e){$('fstat').textContent=e.message}}
+  const d=cur();if(d&&tree&&!d.fit)guess();showImp();renderAll()}
+
+/* ---------- schematic ---------- */
+const EW=76,EA=22,EB=30,LD=12,GAP=8;
+function lay(n){if(n.t==='e')return n.L={w:EW,a:EA,b:EB};const L=n.c.map(lay);
+  if(n.t==='s')return n.L={w:L.reduce((s,l)=>s+l.w,0),a:Math.max(...L.map(l=>l.a)),b:Math.max(...L.map(l=>l.b))};
+  const H=L.reduce((s,l)=>s+l.a+l.b,0)+GAP*(L.length-1);return n.L={w:Math.max(...L.map(l=>l.w))+2*LD,a:H/2,b:H/2}}
+function sym(n,x,y,ix){const c=x+EW/2,E=x+EW;let s;
+  switch(n.type){
+    case'R':{let p=`M${x} ${y}H${c-18}`;for(let k=0;k<6;k++)p+=`L${c-15+6*k} ${y+(k%2?6:-6)}`;s=`<path d="${p}L${c+18} ${y}H${E}"/>`;break}
+    case'C':s=`<path d="M${x} ${y}H${c-4}M${c-4} ${y-11}V${y+11}M${c+4} ${y-11}V${y+11}M${c+4} ${y}H${E}"/>`;break;
+    case'CPE':s=`<path d="M${x} ${y}H${c-7}M${c-1} ${y-11}L${c-7} ${y}L${c-1} ${y+11}M${c+1} ${y-11}L${c+7} ${y}L${c+1} ${y+11}M${c+7} ${y}H${E}"/>`;break;
+    case'L':s=`<path d="M${x} ${y}H${c-16}a4 4 0 0 1 8 0a4 4 0 0 1 8 0a4 4 0 0 1 8 0a4 4 0 0 1 8 0H${E}"/>`;break;
+    default:s=`<path d="M${x} ${y}H${c-18}M${c+18} ${y}H${E}"/><rect x="${c-18}" y="${y-10}" width="36" height="20" rx="2"/><text x="${c}" y="${y+5}" text-anchor="middle">${n.type}</text>`}
+  const on=ix&&S.sel===n.name,a=ix?` tabindex="0" role="button" aria-pressed="${on}" aria-label="Select ${esc(n.name)}"`:'';
+  return`<g class="el${on?' on':''}" data-n="${esc(n.name)}"${a}><rect class="bg" x="${x+3}" y="${y-17}" width="${EW-6}" height="${EA+EB+12}" rx="5"/>${s}<text class="lb" x="${c}" y="${y+27}" text-anchor="middle">${esc(n.name)}</text></g>`}
+function drw(n,x,y,o,ix){
+  if(n.t==='e'){o.push(sym(n,x,y,ix));return}
+  if(n.t==='s'){let cx=x;for(const k of n.c){drw(k,cx,y,o,ix);cx+=k.L.w}return}
+  const W=n.L.w,mids=[];let top=y-n.L.a;
+  for(const k of n.c){const m=top+k.L.a,kx=x+(W-k.L.w)/2;mids.push(m);o.push(`<path d="M${x+LD} ${m}H${kx}M${kx+k.L.w} ${m}H${x+W-LD}"/>`);drw(k,kx,m,o,ix);top+=k.L.a+k.L.b+GAP}
+  const a=mids[0],b=mids[mids.length-1];o.push(`<path d="M${x} ${y}H${x+LD}M${x+LD} ${a}V${b}M${x+W-LD} ${a}V${b}M${x+W-LD} ${y}H${x+W}"/>`)}
+function schSVG(t,ix){const L=lay(t),o=[],w=L.w+28,h=L.a+L.b+12,y=L.a+6;drw(t,14,y,o,ix);
+  return`<svg ${ix?`width="${w}" height="${h}" `:''}viewBox="0 0 ${w} ${h}" role="${ix?'group':'img'}" aria-label="Circuit schematic"><circle cx="9" cy="${y}" r="4"/><path d="M13 ${y}H14M${w-14} ${y}H${w-13}"/><circle cx="${w-9}" cy="${y}" r="4"/>${o.join('')}</svg>`}
+function renderSch(){
+  if(!tree){$('sch').innerHTML='<p class="mut" style="margin:10px">Empty circuit. Pick one from the library below, or an element and press Add in series.</p>';$('selinfo').textContent='';return}
+  $('sch').innerHTML=schSVG(tree,true);
+  $('selinfo').textContent=S.sel?`Selected ${S.sel}: new elements go next to it, in series or in parallel. Click it again to deselect.`:'Click an element to select it. With nothing selected, new elements join the whole circuit.'}
+function findEl(n,name,par=null,idx=-1){if(n.t==='e')return n.name===name?{n,par,idx}:null;for(let i=0;i<n.c.length;i++){const r=findEl(n.c[i],name,n,i);if(r)return r}return null}
+function addEl(kind){
+  const type=$('etype').value,names=new Set(elems(tree).map(e=>e.name));let k=type==='R'?0:1;while(names.has(type+k))k++;
+  const ne={t:'e',type,name:type+k};push();
+  if(!tree)tree=ne;else{const tg=S.sel&&findEl(tree,S.sel)||{n:tree,par:null,idx:-1},T=kind;
+    if(tg.par&&tg.par.t===T)tg.par.c.splice(tg.idx+1,0,ne);else{const nn={t:T,c:[tg.n,ne]};if(tg.par)tg.par.c[tg.idx]=nn;else tree=nn}}
+  S.sel=ne.name;setCircuit(ser(norm(tree)));
+  if(cur())guessOne(ne);
+  renderAll()}
+function guessOne(e){ // give a new element a sensible scale from the data
+  const d=view(cur());if(!d)return;const mx=Math.max(...d.re.map(Math.abs))||100,fm=Math.sqrt(Math.max(...d.f)*Math.min(...d.f));
+  const set=(p,v)=>{const q=S.par[pname(e,p)];if(q)q.v=v};
+  if(e.type==='R')set('',mx/4);if(e.type==='C')set('',1/(TAU*fm*mx/4));if(e.type==='CPE'){set('T',1/(TAU*fm*mx/4));set('P',.85)}
+  if(e.type==='Ws'||e.type==='Wo')set('R',mx/4);if(e.type==='W')set('',mx/10);if(e.type==='G')set('R',mx/4)}
+function delEl(){
+  if(!tree||!S.sel)return note('Select an element in the schematic first','fstat');
+  const r=findEl(tree,S.sel);if(!r)return;push();
+  if(!r.par)tree=null;else{r.par.c.splice(r.idx,1)}
+  S.sel=null;const s=ser(tree?norm(tree):null);if(s)setCircuit(s);else{tree=null;S.circuit='';plist=[];S.par={}}renderAll()}
+
+/* ---------- library ---------- */
+const LT=new Map();
+const thumb=c=>{if(!LT.has(c)){const t=treeOf(c);LT.set(c,t?schSVG(t,false):'')}return LT.get(c)};
+function renderLib(){
+  const cats=['All',...new Set(LIB.map(x=>x.cat)),'My circuits'];
+  if($('libcat').options.length!==cats.length)$('libcat').innerHTML=cats.map(c=>`<option>${esc(c)}</option>`).join('');
+  const cat=$('libcat').value||'All',q=$('libq').value.trim().toLowerCase();
+  const mine=S.lib.map((x,i)=>({cat:'My circuits',n:x.n,c:x.c,u:'Saved by you.',i}));
+  const L=[...(cat==='My circuits'?[]:LIB),...mine].filter(x=>(cat==='All'||x.cat===cat)&&(!q||(x.n+' '+x.u+' '+x.c+' '+x.cat).toLowerCase().includes(q)));
+  $('lib').innerHTML=L.map(x=>`<div class="lc"><button class="lu${x.c===S.circuit?' on':''}" data-c="${esc(x.c)}" data-nm="${esc(x.n)}">${thumb(x.c)}<b>${esc(x.n)}</b><code>${esc(x.c)}</code><span>${esc(x.u)}</span></button>${x.i!=null?`<button class="x" data-del="${x.i}" aria-label="Delete ${esc(x.n)}">×</button>`:''}</div>`).join('')
+    ||`<p class="mut">${cat==='My circuits'?'No saved circuits yet. Build one above, name it and press Save to My circuits.':'No circuit matches.'}</p>`}
+
+/* ---------- rendering ---------- */
+function renderData(){
+  const sh=shown(),C=colorsFor(sh.length);
+  $('dsl').innerHTML=S.ds.map(d=>{const n=d.f.length,u=usedIdx(d).length,k=sh.indexOf(d),isc=d.id===S.cur;
+    return`<li class="${isc?'on':''}"><label class="sh" title="Plot this sample"><input type="checkbox" data-show="${esc(d.id)}"${k>=0?' checked':''}${isc?' disabled':''} aria-label="Plot ${esc(d.name)}"></label><input type="color" class="cp" data-col="${esc(d.id)}" value="${esc(d.color||(k>=0?C[k]:'#888888'))}" aria-label="Colour of ${esc(d.name)}"><button class="nm" data-id="${esc(d.id)}">${esc(d.name)}${d.fit?' ✓':''}<span>${n} points, ${fmt(d.f[n-1])}–${fmt(d.f[0])} Hz${u<n?`, ${u} in fit`:''}${num(d.area)?`, ${fmt(areaOf(d))} cm²`:''}</span></button><button class="x" data-x="${esc(d.id)}" aria-label="Remove ${esc(d.name)}">×</button></li>`}).join('')
+    +(S.ds.length?'':'<li class="mut" style="padding:10px;border-style:dashed">No data yet. Add a file above.</li>');
+  const d=cur();for(const k of['fmin','fmax'])if(document.activeElement!==$(k))$(k).value=d?d[k]||'':'';
+  if(document.activeElement!==$('area'))$('area').value=d&&num(d.area)?d.area:'';$('norm').checked=S.norm}
+function renderCircuit(){if(document.activeElement!==$('cdc'))$('cdc').value=S.circuit;renderSch();renderLib()}
+function fitOf(d){return d&&d.fit&&d.fit.circuit===S.circuit&&!!d.fit.norm===!!S.norm&&(!S.norm||d.fit.area===areaOf(d))?d.fit:null}
+const modeTxt=q=>q.m==='f'?'Fixed':q.m==='+'?'Free(+)':q.m==='±'?'Free(±)':'Same as '+q.link;
+function renderPar(){
+  const F=fitOf(cur());
+  $('ptab').tBodies[0].innerHTML=plist.map(p=>{const q=S.par[p.n],e=F&&F.err[p.n],v=F&&F.vals[p.n];const pc=F&&isFree(q)&&isFinite(e)&&v?Math.abs(e/v*100):null;const id=p.n.replace(/[^\w-]/g,'_');
+    const same=plist.filter(o=>o.n!==p.n&&unitOf(o)===unitOf(p)&&S.par[o.n].m!=='L');
+    const lim=(num(q.lo)!=null||num(q.hi)!=null)?`<div class="mut">limits ${num(q.lo)!=null?fmt(num(q.lo)):'–∞'} to ${num(q.hi)!=null?fmt(num(q.hi)):'∞'}</div>`:'';
+    const at=F&&F.lim&&F.lim.includes(p.n)?' <span class="bad">at limit</span>':'';
+    return`<tr class="${SL&&SL.n===p.n?'on':''}"><td><button class="pn" data-pick="${esc(p.n)}" aria-label="Adjust ${esc(p.n)}">${esc(p.n)}</button><div class="mut">${esc(unitOf(p))}</div>${lim}</td><td><input class="num" id="pv-${id}" data-n="${esc(p.n)}" value="${fmt(q.m==='L'?S.par[q.link].v:q.v)}"${q.m==='L'?' disabled':''} inputmode="decimal" autocomplete="off" aria-label="${esc(p.n)} value"></td><td><select id="pm-${id}" data-n="${esc(p.n)}" aria-label="${esc(p.n)} mode"><option value="+"${q.m==='+'?' selected':''}>Free (+)</option><option value="±"${q.m==='±'?' selected':''}>Free (±)</option><option value="f"${q.m==='f'?' selected':''}>Fixed</option>${same.length?`<optgroup label="Same value as">${same.map(o=>`<option value="L:${esc(o.n)}"${q.m==='L'&&q.link===o.n?' selected':''}>= ${esc(o.n)}</option>`).join('')}</optgroup>`:''}</select></td><td class="num${pc>30?' bad':''}">${q.m==='f'?'fixed':q.m==='L'?'linked':pc==null?'–':pc.toFixed(pc<10?2:1)}${at}</td></tr>`}).join('');
+  renderSlide()}
+function renderSlide(){
+  const box=$('pslide');if(!SL||!S.par[SL.n]){box.classList.add('hide');return}box.classList.remove('hide');
+  const p=plist.find(o=>o.n===SL.n),q=S.par[SL.n],v=q.m==='L'?S.par[q.link].v:q.v;
+  $('psn').textContent=SL.n+(q.m==='L'?' (linked to '+q.link+')':'');$('psv').textContent=fmt(v)+' '+unitOf(p);
+  if(document.activeElement!==$('psr'))$('psr').value=String(Math.round(toPos(SL,v)));$('psr').disabled=q.m==='L';
+  $('psh').textContent=SL.lin?`Slide between ${fmt(SL.lo)} and ${fmt(SL.hi)}.`:`Slide over one decade either side of ${fmt(SL.c)}; release and click the name again to recentre.`;
+  for(const k of['lo','hi'])if(document.activeElement!==$('p'+k))$('p'+k).value=q[k]??''}
+function pickPar(n){const p=plist.find(o=>o.n===n);if(!p)return;const q=S.par[n];
+  if(p.exp)SL={n,lin:true,lo:num(q.lo)??0,hi:num(q.hi)??Math.max(1,q.v*1.1)};else SL={n,lin:false,c:Math.abs(q.v)||p.d};renderPar()}
+const toPos=(s,v)=>s.lin?(v-s.lo)/(s.hi-s.lo)*1000:500+500*Math.log10(Math.max(v,1e-300)/s.c);
+const fromPos=(s,x)=>s.lin?s.lo+(s.hi-s.lo)*x/1000:s.c*10**((x-500)/500);
+const WN={cmod:'calc-modulus',dmod:'data-modulus',cprop:'calc-proportional',dprop:'data-proportional',unit:'unit'};
+function derived(F){const o=[];if(!tree)return o;const cu=S.norm?'F·cm⁻²':'F';
+  (function walk(n){if(n.t==='e')return;if(n.t==='p'&&n.c.length===2&&n.c.every(k=>k.t==='e')){const R=n.c.find(k=>k.type==='R'),Q=n.c.find(k=>k.type==='CPE'),C=n.c.find(k=>k.type==='C');
+      if(R&&Q){const r=F.vals[R.name],T=F.vals[Q.name+'-T'],P=F.vals[Q.name+'-P'];o.push([`${R.name}‖${Q.name}`,`C<sub>eff</sub> = ${fmt((T*r**(1-P))**(1/P))} ${cu}`,`f<sub>peak</sub> = ${fmt(1/(TAU*(r*T)**(1/P)))} Hz`])}
+      if(R&&C){const r=F.vals[R.name],c=F.vals[C.name];o.push([`${R.name}‖${C.name}`,`τ = ${fmt(r*c)} s`,`f<sub>peak</sub> = ${fmt(1/(TAU*r*c))} Hz`])}}
+    n.c.forEach(walk)})(tree);return o}
+function renderRes(){
+  const d=cur(),F=fitOf(d);
+  if(!d){$('rbox').innerHTML='';return}
+  if(!F){$('rbox').innerHTML=d.fit?`<p class="mut">The last fit of this dataset used <code>${esc(d.fit.circuit)}</code>${!!d.fit.norm!==!!S.norm?' in different units':''}; something has changed since. Press Fit.</p>`:'<p class="mut">No fit yet for this dataset. Check the starting values, then press Fit.</p>';return}
+  const poor=plist.filter(p=>isFree(S.par[p.n])&&Math.abs(F.err[p.n]/F.vals[p.n])>.3).map(p=>p.n),nan=plist.filter(p=>isFree(S.par[p.n])&&!isFinite(F.err[p.n])).map(p=>p.n),D=derived(F);
+  $('rbox').innerHTML=`<div class="kpi"><div>χ² (Chi-Sqr)<b>${fmt(F.chi2)}</b></div><div>Mean residual<b>${F.rr.toFixed(F.rr<10?2:1)}%</b></div><div>Points, free params<b>${F.n}, ${F.nf}</b></div><div>Iterations, ${F.starts||1} starts<b>${F.it}</b></div></div>
+  <p class="mut">Weighted sum of squares ${fmt(F.S)}, ν = ${F.nu}, ${WN[F.w]} weighting, ${F.dt==='c'?'complex':F.dt==='r'?'real only':'imaginary only'} data${F.norm?`, area-specific values for ${fmt(F.area)} cm²`:''}.</p>
+  ${F.alt?`<p class="warn">Another solution fits just as well (χ² ${fmt(+F.alt.chi2.toPrecision(4))} against ${fmt(+F.chi2.toPrecision(4))}): ${Object.keys(F.alt).filter(n=>n!=='chi2'&&Math.abs(F.alt[n]/F.vals[n]-1)>.2).map(n=>`${esc(n)} ${fmt(+F.alt[n].toPrecision(4))}`).join(', ')}. The data cannot tell the two apart, so these values are not unique. The fit keeps the solution closest to your starting values; set starting values, limits or fixed values to choose.</p>`:''}
+  ${poor.length?`<p class="warn">Poorly determined (error over 30%): ${poor.map(esc).join(', ')}. Fix or link them, simplify the circuit, or widen the frequency range.</p>`:''}
+  ${nan.length?`<p class="warn">No error estimate for ${nan.map(esc).join(', ')}: these parameters barely affect the model, are fully correlated, or sit at a limit.</p>`:''}
+  ${D.length?`<h3>Derived</h3><div class="scroll"><table><tbody>${D.map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('')}</tbody></table></div><p class="mut">C<sub>eff</sub> from R‖CPE uses C = (T·R<sup>1−P</sup>)<sup>1/P</sup> (Hsu and Mansfeld; Brug et al.).</p>`:''}`}
+function renderKK(){const d=cur(),k=d&&kk[d.id];if(!k){$('kbox').innerHTML='';return}
+  const v=k.rms<1?0:k.rms<2?1:2;
+  $('kbox').innerHTML=`<div class="kpi"><div>RMS residual<b class="${['okc','','bad'][v]}">${k.rms.toFixed(2)}%</b></div><div>Largest residual<b>${k.mx.toFixed(2)}%</b></div><div>at frequency<b>${fmt(k.mf)} Hz</b></div><div>RC elements<b>${k.M}</b></div></div>
+  <p>${['The residuals are small: the data are KK-consistent over the fit range.','The residuals are about 1–2%. That is fine if they scatter randomly around zero (noise); a steady trend at one end means drift there.','The residuals exceed 2%: part of the spectrum is not KK-consistent, usually from drift or non-linearity at the lowest frequencies. Exclude those points before fitting.'][v]} μ = ${k.mu.toFixed(2)}, pseudo-χ² ${fmt(k.chi)}.</p>`}
+function renderBatch(){
+  const F=S.ds.filter(d=>d.fit);if(!F.length){$('bbox').innerHTML='<p class="mut">Each dataset’s fitted values collect here. Fit all datasets fits a whole series with the current circuit.</p>';return}
+  const cols=[...new Set(F.flatMap(d=>Object.keys(d.fit.vals)))];
+  $('bbox').innerHTML=`<div class="scroll"><table><thead><tr><th>Dataset</th><th>χ²</th>${S.norm?'<th>Area / cm²</th>':''}${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${F.map(d=>`<tr><td>${esc(d.name)}${!!d.fit.norm!==!!S.norm?'<div class="mut">other units</div>':''}</td><td class="num">${fmt(d.fit.chi2)}</td>${S.norm?`<td class="num">${fmt(areaOf(d))}</td>`:''}${cols.map(c=>{const v=d.fit.vals[c],e=d.fit.err[c];return`<td class="num">${v==null?'':fmt(v)}${v!=null&&isFinite(e)&&v?`<div class="mut">±${Math.abs(e/v*100).toFixed(1)}%</div>`:''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div><div class="bar"><button class="btn" id="cbat">Copy table</button></div>`}
+function renderOpt(){$('wt').value=S.opt.w;$('dt').value=S.opt.dt;$('it').value=S.opt.it;$('ms').value=S.opt.ms;$('chain').checked=S.chain;
+  const y=S.sty;if($('sty').options.length!==Object.keys(STY).length)$('sty').innerHTML=Object.entries(STY).map(([k,v])=>`<option value="${k}">${esc(v.n)}</option>`).join('');
+  $('sty').value=y.p;$('pal').value=y.pal;$('mk').value=y.mk;$('leg').value=y.leg;$('un').value=y.un;$('dpi').value=String(y.dpi);$('grid').checked=y.grid;$('ofit').checked=y.ofit;$('bview').value=y.bv;
+  const st=STY[y.p]||STY.screen,pt=ptOf(st),ff=y.fam||st.ff;$('fam').value=y.fam||'';$('fitd').value=y.fitd||'solid';$('flab').value=y.flab||'off';$('flpos').value=y.flpos||'top right';$('flall').checked=!!y.flall;
+  $('fitc').value=y.fitc||fitCol();
+  for(const[k,d]of[['fsz',st.pt],['msz',.5*pt],['lwz',.15*pt]]){$(k).placeholder=String(+d.toFixed(2));if(document.activeElement!==$(k))$(k).value=num(y[k])!=null?y[k]:''}
+  $('stysum').textContent=st.w?`Exports at ${(st.w/10).toFixed(st.w%10?2:1)} cm wide, ${ff} ${pt} pt text, PNG at ${y.dpi} dpi or vector SVG.`:`Exports at 1000 px wide (PNG at 2× resolution) or vector SVG, ${ff} text.`+' PNG export uses fonts installed on this computer.'}
+function renderAll(){renderData();renderCircuit();renderPar();renderRes();renderKK();renderBatch();renderOpt();if(S.ms)renderMS();draw();save()}
+
+/* ---------- figures ---------- */
+const STY={
+  screen:{n:'On screen',font:'"Hanken Grotesk",system-ui,sans-serif',ff:'Hanken Grotesk',pt:8,ticks:'outside',mirror:true},
+  acs1:{n:'ACS, single column (8.25 cm)',w:82.5,pt:8},acs2:{n:'ACS, double column (17.8 cm)',w:177.8,pt:8},
+  els1:{n:'Elsevier, single column (9 cm)',w:90,pt:8},els2:{n:'Elsevier, double column (19 cm)',w:190,pt:8},
+  rsc1:{n:'RSC, single column (8.3 cm)',w:83,pt:8},rsc2:{n:'RSC, double column (17.1 cm)',w:171,pt:8},
+  nat1:{n:'Nature, single column (8.9 cm)',w:89,pt:7,ticks:'outside',mirror:false},nat2:{n:'Nature, double column (18.3 cm)',w:183,pt:7,ticks:'outside',mirror:false},
+  slide:{n:'Slide (25 cm, 18 pt)',w:250,pt:18,ticks:'outside',mirror:false}};
+for(const k in STY)if(k!=='screen')STY[k]={font:'Arial, Helvetica, "Liberation Sans", sans-serif',ff:'Arial',ticks:'inside',mirror:true,...STY[k]};
+const PAL={classic:['#000000','#d62d20','#1f5fbf','#1b8a3a','#e07b00','#7b3fa0','#0f9bb0','#8c5a2b'],okabe:['#000000','#D55E00','#0072B2','#009E73','#E69F00','#CC79A7','#56B4E9','#999999'],grey:['#000000','#555555','#888888','#aaaaaa']};
+const VIR=['#440154','#482878','#3e4989','#31688e','#26828e','#1f9e89','#35b779','#6ece58','#b5de2b'];
+const SYM=['circle','square','diamond','triangle-up','triangle-down','pentagon','hexagon','star'];
+function colorsFor(n){if(S.sty.pal==='vir')return n<2?[VIR[0]]:Array.from({length:n},(_,k)=>VIR[Math.round(k*8/(n-1))]);const P=PAL[S.sty.pal]||PAL.classic;return Array.from({length:n},(_,k)=>P[k%P.length])}
+const fitCol=()=>S.sty.pal==='vir'?'#26828e':(PAL[S.sty.pal]||PAL.classic)[1];
+const shown=()=>{const d=cur();return S.ds.filter(x=>x===d||x.show)};
+const FALL=f=>/Times|Cambria|Georgia/.test(f)?'serif':/Courier/.test(f)?'monospace':'sans-serif';
+const fontOf=st=>S.sty.fam?`"${S.sty.fam}", ${FALL(S.sty.fam)}`:st.font;
+const ptOf=st=>num(S.sty.fsz)||st.pt;
+function ctxOf(exp){const st=STY[S.sty.p]||STY.screen,pt=ptOf(st),k=exp&&st.w?96/72:1.6; // on screen the plots are about 1.6× print size
+  return{exp,st,font:fontOf(st),fs:pt*k,ms:(num(S.sty.msz)||.5*pt)*k,lw:(num(S.sty.lwz)||.15*pt)*k,axw:Math.max(.8,.09*pt*k)}}
+const flab=f=>{const u=[[1e6,'MHz'],[1e3,'kHz'],[1,'Hz'],[1e-3,'mHz'],[1e-6,'µHz']].find(([v])=>f>=v*.9995)||[1e-6,'µHz'];return String(+(f/u[0]).toPrecision(3))+' '+u[1]};
+function labIdx(s){const m=S.sty.flab,I=s.inc;if(m==='off')return[];if(m==='n5'||m==='n10'){const N=m==='n5'?5:10;return I.filter((_,k)=>k%N===0)}
+  const o=[];const lf=I.map(i=>Math.log10(s.x.f[i]));const lo=Math.ceil(Math.min(...lf)-.05),hi=Math.floor(Math.max(...lf)+.05);
+  for(let n=lo;n<=hi;n++){let b=-1,bd=.06;lf.forEach((v,k)=>{const dd=Math.abs(v-n);if(dd<bd){bd=dd;b=I[k]}});if(b>=0)o.push(b)}return o}
+const logspace=(a,b,n)=>{const la=Math.log10(a),lb=Math.log10(b);return Array.from({length:n},(_,k)=>10**(la+(lb-la)*k/(n-1)))};
+const phase=(a,b)=>Math.atan2(b,a)*180/Math.PI;
+function model(fs){if(!tree)return null;const V=vals();const z=fs.map(f=>zt(tree,TAU*f,V));return z.every(q=>isFinite(q[0])&&isFinite(q[1]))?z:null}
+function series(){
+  const d=cur(),L=shown(),C=colorsFor(L.length);
+  return L.map((x,k)=>{const v=view(x),isc=x===d,inc=[],exc=[];x.f.forEach((_,i)=>(!isc||used(x,i)?inc:exc).push(i));
+    const fd=logspace(x.f[0],x.f[x.f.length-1],300);let z=null,lbl='Fit';
+    if(isc){z=model(fd);lbl=fitOf(x)?'Fit':'Model'}
+    else if(S.sty.ofit&&x.fit&&!!x.fit.norm===!!S.norm){const t=treeOf(x.fit.circuit);if(t){try{z=fd.map(f=>zt(t,TAU*f,x.fit.vals));if(!z.every(q=>isFinite(q[0])&&isFinite(q[1])))z=null}catch(e){z=null}}}
+    const c=x.color||C[k];return{x,v,isc,inc,exc,c,fc:L.length===1?(S.sty.fitc||fitCol()):c,sym:SYM[k%SYM.length],fd,z,lbl,one:L.length===1}})}
+function pair(T,s,ctx,dxy,fxy,ax={},o={}){
+  const x=s.x,lg=!o.nolegend,open=S.sty.mk==='open'||o.open;
+  const xy=I=>{const X=[],Y=[];for(const i of I){const p=dxy(i);X.push(p[0]);Y.push(p[1])}return[X,Y]};
+  if(s.inc.length){const[X,Y]=xy(s.inc);T.push({x:X,y:Y,mode:'markers',name:x.name,legendgroup:x.id,showlegend:lg,marker:{size:ctx.ms,symbol:s.sym+(open?'-open':''),color:s.c,line:{color:s.c,width:open?Math.max(1,ctx.lw*.7):0}},customdata:s.inc.map(i=>[s.isc?i:-1,x.f[i]]),hovertemplate:`${esc(x.name)}<br>f = %{customdata[1]:.4g} Hz<br>%{x:.4g}, %{y:.4g}<extra></extra>`,...ax})}
+  if(s.exc.length){const[X,Y]=xy(s.exc);T.push({x:X,y:Y,mode:'markers',name:'Excluded',legendgroup:'exc',showlegend:lg,marker:{size:ctx.ms,symbol:s.sym+'-open',color:'#a9a9a3',line:{width:1.2}},customdata:s.exc.map(i=>[i,x.f[i]]),hovertemplate:'Excluded<br>f = %{customdata[1]:.4g} Hz<extra></extra>',...ax})}
+  if(s.z){const X=[],Y=[];s.z.forEach((z,k)=>{const p=fxy(z,s.fd[k]);X.push(p[0]);Y.push(p[1])});T.push({x:X,y:Y,mode:'lines',name:s.one?s.lbl:x.name+' fit',legendgroup:x.id,showlegend:lg&&s.one,line:{color:s.fc,width:ctx.lw,dash:o.dash||S.sty.fitd||'solid'},hoverinfo:'skip',...ax})}}
+const lab=(a,u)=>S.sty.un==='paren'?`${a} (${u})`:`${a} / ${u}`;
+function AX(ctx,title,o){const st=ctx.st;return{title:{text:title,standoff:ctx.exp?3:8},showline:true,linecolor:'#000',linewidth:ctx.axw,mirror:st.mirror?(st.ticks==='inside'?'ticks':'all'):false,ticks:st.ticks,ticklen:ctx.exp?Math.round(ctx.fs*.4):5,tickwidth:ctx.axw,tickcolor:'#000',showgrid:S.sty.grid,gridcolor:'#e6e6e2',zeroline:false,automargin:true,...o}}
+function legend(ctx){const L=S.sty.leg,f={size:ctx.fs*.95};if(L==='above')return{orientation:'h',x:0,y:1.02,yanchor:'bottom',font:f,bgcolor:'rgba(0,0,0,0)'};
+  return{x:L==='tl'?.02:.98,xanchor:L==='tl'?'left':'right',y:.98,yanchor:'top',font:f,bgcolor:'rgba(255,255,255,.85)'}}
+function resTraces(ctx){const d=cur(),T=[];if(!d)return T;const v=view(d),P=colorsFor(2),c2=fitCol(),mode=$('resm').value;
+  const st=(c,s)=>({mode:'lines+markers',marker:{size:ctx.ms*.75,color:c,symbol:s},line:{color:c,width:ctx.lw*.5}});
+  if(mode==='fit'){const inc=usedIdx(v),zm=model(inc.map(i=>v.f[i]));if(zm){const dr=[],di=[];inc.forEach((i,k)=>{const m=Math.hypot(...zm[k]);dr.push((v.re[i]-zm[k][0])/m*100);di.push((v.im[i]-zm[k][1])/m*100)});
+    const fx=inc.map(i=>v.f[i]);T.push({x:fx,y:dr,name:'Δ′ real',...st(P[0],'circle')},{x:fx,y:di,name:'Δ″ imaginary',...st(c2,'diamond')})}}
+  const k=kk[d.id];if(k&&mode==='kk')T.push({x:k.f,y:k.dr,name:'Δ′ real (KK)',...st(P[0],'circle')},{x:k.f,y:k.di,name:'Δ″ imaginary (KK)',...st('#0072B2','diamond')});
+  return T}
+function figure(kind,ctx){
+  if(kind==='ms')return msFigure(ctx);
+  const zu=S.norm?'Ω·cm²':'Ω',T=[],L=S.sty.leg,fx=o=>AX(ctx,lab('Frequency','Hz'),{type:'log',exponentformat:'power',...o});
+  const MZ=(a,b)=>Math.hypot(a,b),PH=(a,b)=>-phase(a,b);
+  if(kind==='res')T.push(...resTraces(ctx));
+  else for(const s of series()){const v=s.v,f=s.x.f;
+    if(kind==='nyq'){pair(T,s,ctx,i=>[v.re[i],-v.im[i]],z=>[z[0],-z[1]]);
+      if(s.isc||S.sty.flall){const J=labIdx(s);if(J.length)T.push({x:J.map(i=>v.re[i]),y:J.map(i=>-v.im[i]),text:J.map(i=>flab(s.x.f[i])),mode:'text',textposition:S.sty.flpos,textfont:{size:ctx.fs*.85,color:s.c,family:ctx.font},showlegend:false,hoverinfo:'skip',cliponaxis:false})}}
+    if(kind==='mod'||kind==='bode2'||kind==='stack')pair(T,s,ctx,i=>[f[i],MZ(v.re[i],v.im[i])],(z,fr)=>[fr,MZ(z[0],z[1])]);
+    if(kind==='ph')pair(T,s,ctx,i=>[f[i],PH(v.re[i],v.im[i])],(z,fr)=>[fr,PH(z[0],z[1])]);
+    if(kind==='bode2')pair(T,s,ctx,i=>[f[i],PH(v.re[i],v.im[i])],(z,fr)=>[fr,PH(z[0],z[1])],{yaxis:'y2'},{nolegend:true,open:true,dash:'dot'});
+    if(kind==='stack')pair(T,s,ctx,i=>[f[i],PH(v.re[i],v.im[i])],(z,fr)=>[fr,PH(z[0],z[1])],{xaxis:'x2',yaxis:'y2'},{nolegend:true});
+    if(kind==='reim'){pair(T,s,ctx,i=>[f[i],v.re[i]],(z,fr)=>[fr,z[0]]);pair(T,s,ctx,i=>[f[i],-v.im[i]],(z,fr)=>[fr,-z[1]],{xaxis:'x2',yaxis:'y2'},{nolegend:true})}}
+  const m=ctx.exp?{l:6,r:6,t:L==='above'?ctx.fs*2.4:6,b:6}:{l:14,r:14,t:L==='above'?36:12,b:12};
+  const lay={paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:'#000'},margin:m,showlegend:L!=='none'&&T.some(t=>t.showlegend!==false),legend:legend(ctx),hovermode:'closest',uirevision:kind+(S.cur||'')+S.norm};
+  const lz={type:'log',exponentformat:'power'};
+  if(kind==='nyq')Object.assign(lay,{xaxis:AX(ctx,lab('Z′',zu)),yaxis:AX(ctx,lab('−Z″',zu),{scaleanchor:'x',scaleratio:1})});
+  if(kind==='mod')Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('|Z|',zu),lz)});
+  if(kind==='ph')Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('−Phase','°'))});
+  if(kind==='bode2')Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('|Z|',zu)+' ●',{...lz,mirror:false}),yaxis2:AX(ctx,lab('−Phase','°')+' ○',{overlaying:'y',side:'right',mirror:false,showgrid:false})});
+  if(kind==='stack'||kind==='reim'){const top=kind==='stack'?AX(ctx,lab('|Z|',zu),lz):AX(ctx,lab('Z′',zu)),bot=AX(ctx,kind==='stack'?lab('−Phase','°'):lab('−Z″',zu));
+    Object.assign(lay,{grid:{rows:2,columns:1,pattern:'independent',roworder:'top to bottom',ygap:.08},xaxis:fx({title:{text:''},showticklabels:false}),yaxis:top,xaxis2:fx({matches:'x'}),yaxis2:bot})}
+  if(kind==='res'){Object.assign(lay,{xaxis:fx(),yaxis:AX(ctx,lab('Residual','%'),{zeroline:true,zerolinecolor:'#999',zerolinewidth:ctx.axw})});
+    if(!T.length)lay.annotations=[{text:$('resm').value==='kk'?'Run the Lin-KK test to see its residuals':'Add data and a circuit',showarrow:false,xref:'paper',yref:'paper',x:.5,y:.5,font:{color:'#5b5b57'}}]}
+  return{data:T,layout:lay}}
+const cfg={displaylogo:false,responsive:true,modeBarButtonsToRemove:['toImage','lasso2d','select2d','autoScale2d']};
+let dq=0,wired=false;
+function draw(){if(dq)return;dq=requestAnimationFrame(()=>{dq=0;try{plot()}catch(e){$('plotmsg').textContent='Plot error: '+e.message}})}
+function plot(){
+  if(!window.Plotly){$('plotmsg').textContent='The plotting library (cdn.plot.ly) did not load. Fitting still works; reload to try again.';return}
+  const ctx=ctxOf(false);
+  if(VIEW==='ms'){const F=msFigure(ctx);Plotly.react('msp',F.data,F.layout,cfg);renderMSRes();return}
+  for(const[id,k]of[['nyq','nyq'],['bode',S.sty.bv],['res','res']]){const F=figure(k,ctx);Plotly.react(id,F.data,F.layout,cfg)}
+  if(!wired){wired=true;$('nyq').on('plotly_click',e=>{const p=e.points&&e.points[0],d=cur();if(!p||!p.customdata||!d)return;const i=p.customdata[0];if(!(i>=0))return;d.mask[i]=!d.mask[i];renderData();renderRes();draw();save()})}}
+
+/* ---------- Mott–Schottky ---------- */
+const QE=1.602176634e-19,KB=1.380649e-23,EPS0=8.8541878128e-14; // C, J/K, F/cm
+const REF={meas:['reference',0],custom:['reference',0],agcl:['Ag/AgCl',.197],agcl3:['Ag/AgCl (3 M KCl)',.210],sce:['SCE',.241],hgo:['Hg/HgO',.098],she:['SHE',0],rhe:['RHE',0]};
+const MSD={sets:[],area:'',eps:'',T:'',type:'auto',cm:'ser',ref:'agcl',ph:'',scale:'meas',e0:'',conv:'nernst',cal:'',lo:'',hi:'',wE:'',ir:false,rum:'val',ru:'',comp:'',I:'',ineg:false};
+let mspend=[],VIEW='eis';
+const sgn=v=>(v<0?'− ':'+ ')+Math.abs(+v.toFixed(4));
+function msConv(){const m=S.ms,ph=num(m.ph)??7,sc=m.scale||'meas',known=m.ref!=='meas'&&m.ref!=='rhe';
+  const e0=known?(num(m.e0)??(m.ref==='custom'?null:REF[m.ref][1])):null,nm=REF[m.ref]?REF[m.ref][0]:'reference',P=`0.0592 × ${ph}`;
+  if(sc==='meas')return{off:0,lab:nm,ok:true,txt:`Potentials are plotted as measured, vs ${nm}.`};
+  if(sc==='rhe'){if(m.ref==='rhe')return{off:0,lab:'RHE',ok:true,txt:'The data are already vs RHE.'};
+    if(m.conv==='cal'){const c=num(m.cal);return c==null?{off:0,lab:nm,ok:false,txt:'Enter your calibrated offset to RHE; plotting as measured until then.'}:{off:c,lab:'RHE',ok:true,txt:`E(RHE) = E(measured) ${sgn(c)} V, calibrated offset.`}}
+    if(e0==null)return{off:0,lab:nm,ok:false,txt:(m.ref==='meas'?'Choose the reference electrode you used (or Other reference and its potential)':'Enter the reference potential vs SHE')+', or use a calibrated offset; plotting as measured until then.'};
+    const o=e0+.05916*ph;return{off:o,lab:'RHE',ok:true,txt:`E(RHE) = E(measured) + ${e0} V + ${P} = E(measured) ${sgn(o)} V.`}}
+  if(m.ref==='rhe')return{off:-.05916*ph,lab:'SHE',ok:true,txt:`E(SHE) = E(RHE) − ${P} = E ${sgn(-.05916*ph)} V.`};
+  if(e0==null)return{off:0,lab:nm,ok:false,txt:(m.ref==='meas'?'Choose the reference electrode you used, or Other reference and its potential':'Enter the reference potential vs SHE')+'; plotting as measured until then.'};
+  return{off:e0,lab:'SHE',ok:true,txt:`E(SHE) = E(measured) ${sgn(e0)} V.`}}
+const msOff=()=>msConv().off,msScale=()=>msConv().lab;
+function msShift(fn){const o=msOff();fn();const d=msOff()-o;if(!d)return;for(const k of['lo','hi']){const v=num(S.ms[k]);if(v!=null)S.ms[k]=String(+(v+d).toFixed(4))}
+  if(S.ms.wE)S.ms.wE=String(S.ms.wE).split(/[;,\s]+/).map(num).filter(v=>v!=null).map(v=>+(v+d).toFixed(4)).join(', ')}
+function msIR(st){const m=S.ms;if(!m.ir)return null;const A=num(m.area)>0?num(m.area):1,k=1-Math.min(100,Math.max(0,num(m.comp)??0))/100,sg=m.ineg?-1:1,Ic=num(m.I),Rv=num(m.ru);
+  const I=st.I?st.I.map(v=>v*(st.Ia?A:1)):Ic!=null?st.E.map(()=>Ic/1000):null;if(!I)return{ok:false,why:'no current'};
+  const R=m.rum==='z'?(st.t==='z'?st.zr:null):Rv!=null?st.E.map(()=>Rv):null;if(!R)return{ok:false,why:m.rum==='z'?'not impedance data':'no Ru'};
+  return{ok:true,I:I.map(v=>sg*v),R,d:I.map((v,i)=>sg*v*R[i]*k)}}
+function msEc(st){const c=msIR(st);return c&&c.ok?st.E.map((E,i)=>isFinite(c.d[i])?E-c.d[i]:E):st.E}
+function msIRtxt(){const m=S.ms,L=msShown();if(!m.ir)return{ok:true,txt:'Off: potentials are used as applied.'};
+  const R=L.map(st=>({st,c:msIR(st)})),bad=R.filter(r=>!r.c.ok);
+  if(bad.length)return{ok:false,txt:bad.map(({st,c})=>`${st.name}: ${c.why==='no current'?'no current column; enter a current':c.why==='no Ru'?'enter Ru':'Ru from Z′ needs impedance data'}`).join('. ')+'. These curves are not corrected.'};
+  const k=1-Math.min(100,Math.max(0,num(m.comp)??0))/100;
+  return{ok:true,txt:`Corrected ${k<1?`with ${fmt(+(k*100).toFixed(1))}% of Ru (the rest compensated)`:'with the full Ru'}. Largest shift: `+R.map(({st,c})=>{const d=c.d.filter(isFinite),x=d.reduce((p,v)=>Math.abs(v)>Math.abs(p)?v:p,0);return`${st.name} ${x<0?'+':'−'}${fmt(+Math.abs(x*1000).toPrecision(3))} mV`}).join('; ')+'.'}}
+function ruEIS(){const d=cur();if(!d)return null;const f=d.fit,t=f&&treeOf(f.circuit);
+  if(t){const top=t.t==='s'?t.c:[t],Rs=top.filter(n=>n.t==='e'&&n.type==='R');if(Rs.length){let v=Rs.reduce((p,e)=>p+(f.vals[pname(e,EL.R.p[0])]||0),0);if(f.norm)v/=areaOf(d)||1;if(v>0)return{v,how:`the fitted series resistance of ${d.name}`}}}
+  let k=0;d.f.forEach((x,i)=>{if(x>d.f[k])k=i});return{v:d.re[k],how:`Z′ at the highest frequency of ${d.name}`}}
+function ruZ(){const Z=S.ms.sets.filter(s=>s.t==='z'&&s.show!==false);if(!Z.length)return null;const st=Z.reduce((p,s)=>(s.f[0]||0)>(p.f[0]||0)?s:p),v=st.zr.filter(isFinite).sort((a,b)=>a-b);return v.length?v[v.length>>1]:null}
+function msC(st){return st.E.map((_,i)=>{if(st.t!=='z')return st.C[i];const w=TAU*st.f[i],a=st.zr[i],b=st.zi[i];return S.ms.cm==='par'?-b/(w*(a*a+b*b)):-1/(w*b)})}
+function linreg(X,Y){const n=X.length;if(n<2)return null;let mx=0,my=0;for(let i=0;i<n;i++){mx+=X[i];my+=Y[i]}mx/=n;my/=n;let sxx=0,sxy=0,syy=0;
+  for(let i=0;i<n;i++){const dx=X[i]-mx,dy=Y[i]-my;sxx+=dx*dx;sxy+=dx*dy;syy+=dy*dy}if(!sxx)return null;const m=sxy/sxx;return{m,b:my-m*mx,r2:syy?sxy*sxy/(sxx*syy):1}}
+function autoWin(x,y){const n=x.length,all=x.map((_,i)=>i);if(n<6)return all;const L=Math.max(5,Math.ceil(n/3));let best=null;
+  for(let i=0;i+L<=n;i++)for(let j=i+L;j<=n;j++){const I=all.slice(i,j),r=linreg(I.map(k=>x[k]),I.map(k=>y[k]));if(!r)continue;const s=r.r2+.004*(j-i)/n;if(!best||s>best.s)best={s,I}}
+  return best?best.I:all}
+function msAn(st){
+  const A=num(S.ms.area)>0?num(S.ms.area):1,off=msOff(),C=msC(st),P=[];
+  msEc(st).forEach((E,i)=>{const c=C[i];if(c>0&&isFinite(c)){const cs=st.spec?c:c/A;P.push([E+off,1/(cs*cs),i])}});P.sort((a,b)=>a[0]-b[0]);
+  const x=P.map(p=>p[0]),y=P.map(p=>p[1]),lo=num(S.ms.lo),hi=num(S.ms.hi);
+  const I=lo!=null||hi!=null?x.map((_,k)=>k).filter(k=>(lo==null||x[k]>=lo)&&(hi==null||x[k]<=hi)):autoWin(x,y);
+  const r=I.length>=2?linreg(I.map(k=>x[k]),I.map(k=>y[k])):null;if(!r||!r.m)return{x,y,I,ok:false};
+  const typ=S.ms.type==='auto'?(r.m>0?'n':'p'):S.ms.type,eps=num(S.ms.eps),T=num(S.ms.T)>0?num(S.ms.T):298.15,kT=KB*T/QE,E0=-r.b/r.m;
+  const N=eps>0?2/(QE*eps*EPS0*Math.abs(r.m)):null,Efb=typ==='n'?E0-kT:E0+kT;
+  const W=E=>{const V=typ==='n'?E-Efb-kT:Efb-E-kT;return N&&V>0?Math.sqrt(2*eps*EPS0*V/(QE*N))*1e7:null}; // nm
+  return{x,y,I,ok:true,...r,E0,typ,N,Efb,kT,W,lo:x[I[0]],hi:x[I[I.length-1]],bad:(typ==='n')!==(r.m>0)}}
+function msWE(a){const L=String(S.ms.wE||'').split(/[;,\s]+/).map(num).filter(v=>v!=null);return L.length?L:[Math.abs(a.hi-a.Efb)>=Math.abs(a.lo-a.Efb)?a.hi:a.lo]}
+const msShown=()=>S.ms.sets.filter(s=>s.show!==false);
+function msFigure(ctx){
+  const T=[],L=msShown(),C=colorsFor(L.length);
+  L.forEach((st,k)=>{const a=msAn(st),c=st.color||C[k],sy=SYM[k%SYM.length],inI=new Set(a.I),on=[],off=[];a.x.forEach((_,i)=>(inI.has(i)?on:off).push(i));
+    const pts=(I,open,lg)=>({x:I.map(i=>a.x[i]),y:I.map(i=>a.y[i]),mode:'markers',name:st.name,legendgroup:st.id,showlegend:lg,marker:{size:ctx.ms,symbol:sy+(open?'-open':''),color:c,line:{color:c,width:open?Math.max(1,ctx.lw*.7):0}},hovertemplate:`${esc(st.name)}<br>E = %{x:.3f} V<br>C⁻² = %{y:.3e}<extra></extra>`});
+    if(on.length)T.push(pts(on,S.sty.mk==='open',true));if(off.length)T.push(pts(off,true,!on.length));
+    if(a.ok){const xs=[Math.min(a.E0,a.lo),Math.max(a.E0,a.hi)];T.push({x:xs,y:xs.map(v=>a.m*v+a.b),mode:'lines',name:(L.length===1?'Linear fit':st.name+' fit')+`, E<sub>fb</sub> = ${fmt(+a.Efb.toFixed(3))} V`,legendgroup:st.id,line:{color:L.length===1?(S.sty.fitc||fitCol()):c,width:ctx.lw,dash:S.sty.fitd||'solid'},hoverinfo:'skip'})}});
+  const Lg=S.sty.leg,m=ctx.exp?{l:6,r:6,t:Lg==='above'?ctx.fs*2.4:6,b:6}:{l:14,r:14,t:Lg==='above'?36:12,b:12};
+  return{data:T,layout:{paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:ctx.font,size:ctx.fs,color:'#000'},margin:m,showlegend:Lg!=='none'&&T.length>0,legend:legend(ctx),hovermode:'closest',uirevision:'ms'+msScale(),
+    xaxis:AX(ctx,lab('E','V vs '+msScale())),yaxis:AX(ctx,lab('C⁻²','cm⁴ F⁻²'),{exponentformat:'power',rangemode:'tozero'}),
+    annotations:T.length?[]:[{text:'Add Mott–Schottky data',showarrow:false,xref:'paper',yref:'paper',x:.5,y:.5,font:{color:'#5b5b57'}}]}}}
+function renderMSRes(){
+  const L=msShown();if(!L.length){$('msres').innerHTML='<p class="mut" style="margin:0">Results appear here once data are plotted.</p>';return}
+  const R=L.map(st=>({st,a:msAn(st)})),sc=msScale(),warn=[];
+  for(const{st,a}of R){if(a.ok&&a.r2<.98)warn.push(`${esc(st.name)}: R² ${a.r2.toFixed(3)}, the fit range may include a curved part.`);if(a.ok&&a.bad)warn.push(`${esc(st.name)}: the slope sign does not match the chosen ${a.typ}-type.`)}
+  $('msres').innerHTML=`<div class="scroll"><table><thead><tr><th>Data</th><th>Type</th><th>E<sub>fb</sub> / V vs ${esc(sc)}</th><th>N / cm⁻³</th><th>Slope / cm⁴ F⁻² V⁻¹</th><th>R²</th><th>Fit range / V</th><th>Depletion width W</th></tr></thead><tbody>${R.map(({st,a})=>a.ok?`<tr><td>${esc(st.name)}</td><td>${a.typ}-type</td><td class="num"><b>${a.Efb.toFixed(3)}</b></td><td class="num"><b>${a.N?a.N.toExponential(2):'enter ε'}</b></td><td class="num">${a.m.toExponential(3)}</td><td class="num">${a.r2.toFixed(4)}</td><td class="num">${a.lo.toFixed(3)} to ${a.hi.toFixed(3)}</td><td class="num">${a.N?msWE(a).map(E=>{const w=a.W(E);return`${w!=null?`<b>${w<100?w.toFixed(1):w.toFixed(0)} nm</b>`:'<span class="mut">no depletion</span>'} at ${fmt(+E.toFixed(3))} V`}).join('<br>'):'enter ε'}</td></tr>`:`<tr><td>${esc(st.name)}</td><td colspan="7" class="mut">Not enough points in the fit range</td></tr>`).join('')}</tbody></table></div>
+  ${warn.map(w=>`<p class="warn">${w}</p>`).join('')}
+  <p class="mut" style="margin:6px 0 0">N = 2/(e·ε·ε₀·|slope|) with area-specific capacitance; E<sub>fb</sub> = x-intercept − kT/e for n-type (+ kT/e for p-type), kT/e = ${((KB*(num(S.ms.T)>0?num(S.ms.T):298.15))/QE*1000).toFixed(1)} mV. Area ${fmt(num(S.ms.area)>0?num(S.ms.area):1)} cm²${num(S.ms.eps)?`, ε = ${fmt(num(S.ms.eps))}`:''}.</p>`}
+function renderMS(){
+  const L=msShown(),C=colorsFor(L.length);
+  $('msl').innerHTML=S.ms.sets.map(st=>{const k=L.indexOf(st);return`<li><label class="sh" title="Plot"><input type="checkbox" data-mshow="${esc(st.id)}"${k>=0?' checked':''} aria-label="Plot ${esc(st.name)}"></label><input type="color" class="cp" data-mcol="${esc(st.id)}" value="${esc(st.color||(k>=0?C[k]:'#888888'))}" aria-label="Colour of ${esc(st.name)}"><span class="nm" style="cursor:default">${esc(st.name)}<span>${st.E.length} points${st.t==='z'?', from impedance':st.t==='c2'?', C⁻² given':', C given'}${st.spec?', per cm²':''}</span></span><button class="x" data-mx="${esc(st.id)}" aria-label="Remove ${esc(st.name)}">×</button></li>`}).join('')||'<li class="mut" style="padding:10px;border-style:dashed">No Mott–Schottky data yet.</li>';
+  const m=S.ms;for(const[k,id]of[['area','msarea'],['eps','mseps'],['T','msT'],['ph','msph'],['lo','mslo'],['hi','mshi'],['wE','msWE'],['e0','msE0'],['cal','mscal'],['ru','msru'],['comp','mscomp'],['I','msI']])if(document.activeElement!==$(id))$(id).value=m[k]??'';
+  $('msir').checked=!!m.ir;$('msineg').checked=!!m.ineg;$('msrum').value=m.rum||'val';$('msrul').classList.toggle('hide',m.rum==='z');{const t=msIRtxt();$('msirtxt').textContent=t.txt;$('msirtxt').className=t.ok?'mut':'warn'}
+  $('mstype').value=m.type;$('mscm').value=m.cm;$('msref').value=m.ref;$('msscale').value=m.scale||'meas';$('msconv').value=m.conv||'nernst';
+  const fixed=m.ref==='meas'||m.ref==='rhe';$('msE0').disabled=fixed;$('msE0').placeholder=fixed?'not needed':m.ref==='custom'?'enter value':String(REF[m.ref][1]);
+  const rh=(m.scale==='rhe')&&m.ref!=='rhe';$('msconvl').classList.toggle('hide',!rh);$('mscall').classList.toggle('hide',!(rh&&m.conv==='cal'));
+  const cv=msConv();$('msconvtxt').textContent=cv.txt;$('msconvtxt').className=cv.ok?'mut':'warn';renderMSRes()}
+/* Mott–Schottky import */
+function table(txt){
+  const L=txt.split(/\r?\n/),tok=l=>{l=l.trim();if(!l)return[];let t;if(l.includes('\t'))t=l.split(/\t+/);else if(l.includes(';'))t=l.split(';').map(s=>s.replace(',','.'));else if(l.includes(','))t=l.split(',');else t=l.split(/\s+/);return t.map(s=>s.trim().replace(/^"|"$/g,''))};
+  const isn=s=>/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s),T=L.map(tok),nr=T.map(t=>t.length>=2&&t.every(isn));
+  let best=null;for(let i=0;i<T.length;){if(!nr[i]){i++;continue}let j=i;while(j<T.length&&nr[j]&&T[j].length===T[i].length)j++;if(!best||j-i>best[1]-best[0])best=[i,j];i=j}
+  if(!best||best[1]-best[0]<3)throw new Error('No table of numbers found: need at least 3 rows with 2 or more numeric columns');
+  const nc=T[best[0]].length,rows=T.slice(best[0],best[1]).map(t=>t.map(Number));let hdr=null;
+  for(let k=best[0]-1;k>=Math.max(0,best[0]-3);k--)if(T[k].length===nc&&!nr[k]){hdr=T[k];break}
+  return{hdr:hdr||Array.from({length:nc},(_,i)=>'Column '+(i+1)),rows,named:!!hdr}}
+function msParse(txt){const P=table(txt),nm=P.hdr.map(h=>h.toLowerCase().replace(/[′’`]/g,"'").replace(/″/g,"''").replace(/\s+/g,''));
+  const find=(re,not=[])=>nm.findIndex((h,i)=>!not.includes(i)&&re.test(h));
+  let e=find(/pot|^e(we)?(\(|\/|\[|$|_|vs)|volt|^v(\(|\/|\[|$)|bias|vdc|^e\b|e_?app/),fc=find(/freq|^f(\(|\/|\[|$)|^hz|\(hz\)|\[hz\]/,[e]);
+  const zb=find(/z''|zimag|zim\b|z_im|imag|im\(z\)/,[e,fc]),za=find(/z'|zreal|zre\b|z_re|real|re\(z\)/,[e,fc,zb]),c2=find(/c\^?-2|c-2|1\/c\^?2|c\*\*-2|csc.*-2|c⁻²/,[e,fc]),c=find(/^c(\(|\/|\[|$|_|s|p)|cap/,[e,fc,c2]);
+  if(e<0)e=0;let t='z',a=za,b=zb;if(c2>=0){t='c2';a=c2}else if(za>=0&&zb>=0){t='z'}else if(c>=0){t='c';a=c}else{const free=nm.map((_,i)=>i).filter(i=>i!==e&&i!==fc);t=free.length>=2?'z':'c';a=free[0]??1;b=free[1]??2}
+  if(b<0)b=nm.map((_,i)=>i).find(i=>i!==e&&i!==fc&&i!==a)??0;
+  const ch=nm[a]||'',cu=/[uµμ]f/.test(ch)?'1e-6':/nf/.test(ch)?'1e-9':/mf/.test(ch)?'1e-3':'1',spec=/cm/.test(ch)||/cm/.test(nm[b]||'');
+  const ic=find(/^i(\(|\/|\[|$|_|dc|we|m\b)|curr|^j(\(|\/|\[|$|_)|amp/,[e,fc,a,b]),ih=nm[ic]||'',iu=(/[uµμ]a/.test(ih)?'1e-6':/na/.test(ih)?'1e-9':/ma/.test(ih)?'1e-3':/^j/.test(ih)?'1e-3':'1')+(/cm|^j/.test(ih)?'/cm2':'');
+  const P2={...P,map:{t,e,eu:/mv/.test(nm[e]||'')?'mV':'V',fc,fv:'',a,b,cu,spec,neg:false,ic,iu:iu==='1/cm2'?'1e-3/cm2':iu}};
+  if(t==='z'){const s=P.rows.map(r=>r[b]).sort((x,y)=>x-y);P2.map.neg=s[s.length>>1]>0}
+  return P2}
+function msBuild(P,m){const G=new Map();
+  for(const r of P.rows){let E=r[m.e];if(m.eu==='mV')E/=1000;const f=m.fc>=0?r[m.fc]:num(m.fv);if(!isFinite(E))continue;
+    const key=m.t==='z'||m.fc>=0?(f>0?String(+f.toPrecision(4)):'?'):'';if(!G.has(key))G.set(key,{f:[],E:[],zr:[],zi:[],C:[],I:[]});const g=G.get(key);const Iv=m.ic>=0?r[m.ic]*parseFloat(m.iu):NaN;
+    if(m.t==='z'){if(!(f>0))continue;g.f.push(f);g.E.push(E);g.zr.push(r[m.a]);g.zi.push(m.neg?-r[m.b]:r[m.b]);g.I.push(Iv)}
+    else{const v=r[m.a];const Cv=m.t==='c2'?(v>0?1/Math.sqrt(v):NaN):v*(+m.cu);if(!(Cv>0))continue;g.E.push(E);g.f.push(f>0?f:null);g.C.push(Cv);g.I.push(Iv)}}
+  return[...G.entries()].filter(([,g])=>g.E.length>=3).map(([k,g])=>({k,...g}))}
+function msMapNow(){return{t:$('mst').value,e:+$('mse').value,eu:$('mseu').value,fc:+$('msfc').value,fv:$('msfv').value,a:+$('msa').value,b:+$('msb').value,cu:$('mscu').value,spec:$('msspec').checked,neg:$('msneg').checked,ic:+$('msic').value,iu:$('msiu').value}}
+function msShowImp(){const box=$('msimp');if(!mspend.length){box.classList.add('hide');return}box.classList.remove('hide');
+  const{name,P}=mspend[0],m=P.map;$('msimpn').textContent='Import '+name;
+  $('msimpq').textContent=(mspend.length>1?mspend.length+' files waiting. ':'')+P.rows.length+' rows, '+P.hdr.length+' columns'+(P.named?'':', no header row found')+'. Check the columns, then add.';
+  const o=P.hdr.map((h,i)=>`<option value="${i}">${esc(h)}</option>`).join('');
+  for(const[id,v]of[['mse',m.e],['msa',m.a],['msb',m.b]]){$(id).innerHTML=o;$(id).value=String(v)}
+  $('msfc').innerHTML='<option value="-1">None</option>'+o;$('msfc').value=String(m.fc);$('msic').innerHTML='<option value="-1">None</option>'+o;$('msic').value=String(m.ic??-1);$('msiu').value=m.iu||'1';
+  $('mst').value=m.t;$('mseu').value=m.eu;$('msfv').value=m.fv;$('mscu').value=m.cu;$('msspec').checked=m.spec;$('msneg').checked=m.neg;msPrev()}
+function msPrev(){if(!mspend.length)return;const m=msMapNow(),z=m.t==='z';
+  $('msal').textContent=z?'Z′ column':m.t==='c2'?'C⁻² column':'Capacitance column';for(const id of['msbl','msnegl'])$(id).classList.toggle('hide',!z);$('mscul').classList.toggle('hide',m.t!=='c');$('msfvl').classList.toggle('hide',m.fc>=0||!z);$('msiul').classList.toggle('hide',m.ic<0);
+  const G=msBuild(mspend[0].P,m);if(!G.length){$('msprev').innerHTML=`<caption class="mut" style="caption-side:bottom;text-align:left">${z&&m.fc<0&&!(num(m.fv)>0)?'Enter the measurement frequency.':'No valid rows with these settings.'}</caption>`;return}
+  const g=G[0],st={t:z?'z':'c',...g},Cs=msC(st);
+  $('msprev').innerHTML='<thead><tr><th>E / V</th><th>f / Hz</th><th>C / F</th></tr></thead><tbody>'+[0,1,2,g.E.length-1].filter((v,i,a)=>v<g.E.length&&a.indexOf(v)===i).map(i=>`<tr class="num"><td>${fmt(g.E[i])}</td><td>${g.f[i]?fmt(g.f[i]):'–'}</td><td>${fmt(Cs[i])}</td></tr>`).join('')+`</tbody><caption class="mut" style="caption-side:bottom;text-align:left">${G.length} curve${G.length>1?'s':''} (${G.map(x=>x.k?flab(+x.k):'one set').join(', ')}), ${g.E.length} points in the first. Capacitance should be positive.</caption>`}
+function msAdd(all){const m=msMapNow(),take=all?mspend.splice(0):[mspend.shift()];
+  for(const{name,P}of take){const G=msBuild(P,m);if(!G.length){note(name+': no valid rows','msx');continue}
+    for(const g of G)S.ms.sets.push({id:uid(),name:G.length>1||g.k&&g.k!=='?'?`${name}, ${g.k&&g.k!=='?'?flab(+g.k):''}`.replace(/, $/,''):name,t:m.t==='z'?'z':'c',E:g.E,f:g.f,zr:m.t==='z'?g.zr:undefined,zi:m.t==='z'?g.zi:undefined,C:m.t==='z'?undefined:g.C,spec:m.spec,show:true,...(m.ic>=0&&g.I.some(isFinite)?{I:g.I,Ia:/cm2/.test(m.iu)}:{})})}
+  msShowImp();renderMS();draw();save()}
+async function msTake(files){for(const fl of files){try{mspend.push({name:fl.name.replace(/\.[^.]+$/,''),P:msParse(await fl.text())})}catch(e){note(fl.name+': '+e.message,'msx')}}msShowImp()}
+function msResTSV(){const sc=msScale();return[['Data','Type',`Efb (V vs ${sc})`,'N (cm-3)','Slope (cm4 F-2 V-1)','Intercept (cm4 F-2)','R2','Fit from (V)','Fit to (V)','Area (cm2)','Permittivity','T (K)','Depletion width (nm) at E (V)'].join('\t'),
+  ...msShown().map(st=>{const a=msAn(st);return a.ok?[st.name,a.typ,a.Efb,a.N??'',a.m,a.b,a.r2,a.lo,a.hi,num(S.ms.area)||1,S.ms.eps,num(S.ms.T)||298.15,a.N?msWE(a).map(E=>{const w=a.W(E);return(w!=null?+w.toPrecision(4):'none')+' at '+E}).join('; '):''].join('\t'):st.name+'\tno fit'})].join('\n')}
+function msDataCSV(){const off=msOff(),A=num(S.ms.area)>0?num(S.ms.area):1;const eps=num(S.ms.eps),L=[`set,E_measured_V,I_A,iR_V,E_vs_${msScale()}_V,f_Hz,C_F,C_area_F_cm-2,C-2_cm4_F-2,W_MottSchottky_nm,W_eps_over_C_nm`];
+  for(const st of msShown()){const C=msC(st),a=msAn(st),ir=msIR(st),Ec=msEc(st);st.E.forEach((E0,i)=>{const E=Ec[i],cs=st.spec?C[i]:C[i]/A,w=a.ok&&a.W?a.W(E+off):null;L.push([`"${st.name.replace(/"/g,"'")}"`,E0,ir&&ir.ok?ir.I[i]:'',ir&&ir.ok?+ir.d[i].toPrecision(5):'',+(E+off).toFixed(5),st.f[i]??'',C[i],cs,cs>0?1/(cs*cs):'',w!=null?+w.toPrecision(5):'',eps>0&&cs>0?+(eps*EPS0/cs*1e7).toPrecision(5):''].join(','))})}return L.join('\n')}
+function msExample(){const eps=50,T=298.15,kT=KB*T/QE,A=1,Rs=25,rnd=mulberry(5),g=()=>{let u=0;while(!u)u=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*rnd())};
+  return[[1000,5e18],[2000,6e18]].map(([f,N])=>{const s=2/(QE*eps*EPS0*N),E1=-.55+kT,E=[],zr=[],zi=[];
+    for(let k=0;k<=32;k++){const e=-.8+.05*k,u=(e-E1)/.04,sp=.04*(u>30?u:Math.log1p(Math.exp(u))),y=s*sp+2e9,C=A/Math.sqrt(y)*(1+.008*g());E.push(+e.toFixed(3));zr.push(Rs);zi.push(-1/(TAU*f*C))}
+    return{id:uid(),name:`Example: n-type film (synthetic), ${flab(f)}`,t:'z',E,f:E.map(()=>f),zr,zi,spec:false,show:true}})}
+function route(){VIEW=location.hash==='#mott-schottky'?'ms':'eis';const ms=VIEW==='ms';
+  $('eisv').classList.toggle('hide',ms);$('msv').classList.toggle('hide',!ms);$('tab-eis').setAttribute('aria-pressed',String(!ms));$('tab-ms').setAttribute('aria-pressed',String(ms));
+  $(ms?'msstyslot':'eisstyslot').append($('stysec'));if(ms)renderMS();draw();
+  requestAnimationFrame(()=>{if(window.Plotly)for(const id of ms?['msp']:['nyq','bode','res'])try{Plotly.Plots.resize($(id))}catch(e){}})}
+
+/* ---------- actions ---------- */
+async function doFit(){
+  const d=cur();if(!d)return note('Add a dataset first','fstat');if(busy)return;busy=true;$('fit').disabled=$('fitall').disabled=true;
+  const t0=performance.now();note('Fitting…','fstat');await tick();
+  try{const F=await runFit(d,null,S.opt,s=>note(s,'fstat'));push();d.fit=F;for(const n in F.vals)if(isFree(S.par[n]))S.par[n].v=F.vals[n];
+    note(`Fit done in ${((performance.now()-t0)/1000).toFixed(2)} s.`,'fstat')}
+  catch(e){note(e.message,'fstat')}
+  busy=false;$('fit').disabled=$('fitall').disabled=false;renderAll()}
+async function doFitAll(){
+  if(!S.ds.length||busy)return;busy=true;$('fit').disabled=$('fitall').disabled=true;push();
+  const start=vals();let prev=null,ok=0;
+  for(let k=0;k<S.ds.length;k++){const d=S.ds[k];note(`Fitting ${k+1} of ${S.ds.length}: ${d.name}`,'fstat');await tick();
+    try{d.fit=await runFit(d,S.chain&&prev?prev:start,S.opt);prev=d.fit.vals;ok++}catch(e){note(d.name+': '+e.message,'fstat');await tick()}}
+  const F=fitOf(cur());if(F)for(const n in F.vals)if(isFree(S.par[n]))S.par[n].v=F.vals[n];
+  note(`Fitted ${ok} of ${S.ds.length} datasets.`,'fstat');busy=false;$('fit').disabled=$('fitall').disabled=false;renderAll()}
+function csvFit(){const d0=cur();if(!d0)return'';const d=view(d0),V=vals(),u=S.norm?'ohm_cm2':'ohm';
+  const rows=d.f.map((f,i)=>{const z=tree?zt(tree,TAU*f,V):[NaN,NaN];return[f,d.re[i],d.im[i],z[0],z[1],Math.hypot(d.re[i],d.im[i]),phase(d.re[i],d.im[i]),Math.hypot(...z),phase(...z),used(d,i)?1:0].map(v=>isFinite(v)?+v.toPrecision(8):'').join(',')});
+  return["# "+d0.name+", circuit "+S.circuit+(S.norm?', area '+areaOf(d0)+' cm2':''),`freq_Hz,Zre_${u},Zim_${u},Zre_fit,Zim_fit,Zmod,phase_deg,Zmod_fit,phase_fit_deg,used_in_fit`,...rows].join('\n')}
+function tsvPar(){const d=cur(),F=fitOf(d);const L=[`Dataset\t${d?d.name:''}`,`Circuit\t${S.circuit}`];
+  if(S.norm&&d)L.push(`Electrode area (cm2)\t${areaOf(d)}`,'Values\tarea-specific');
+  if(F)L.push(`Chi-squared\t${F.chi2}`,`Weighted sum of squares\t${F.S}`,`Weighting\t${WN[F.w]}`,`Points\t${F.n}`);
+  L.push('','Parameter\tValue\tUnit\tError\tError %\tMode');const V=vals();
+  for(const p of plist){const q=S.par[p.n],e=F?F.err[p.n]:NaN,v=V[p.n];L.push(`${p.n}\t${v}\t${unitOf(p)}\t${isFinite(e)?e:''}\t${isFinite(e)&&v?Math.abs(e/v*100).toFixed(2):''}\t${modeTxt(q)}`)}
+  return L.join('\n')}
+function tsvBatch(){const F=S.ds.filter(d=>d.fit),cols=[...new Set(F.flatMap(d=>Object.keys(d.fit.vals)))];
+  return[['Dataset','Circuit','Chi-squared','Area cm2','Area-specific',...cols.flatMap(c=>[c,c+' error'])].join('\t'),...F.map(d=>[d.name,d.fit.circuit,d.fit.chi2,areaOf(d),d.fit.norm?'yes':'no',...cols.flatMap(c=>[d.fit.vals[c]??'',isFinite(d.fit.err[c])?d.fit.err[c]:''])].join('\t'))].join('\n')}
+async function copy(txt,label){try{await navigator.clipboard.writeText(txt);$('out').classList.add('hide');note(label+' copied to the clipboard')}catch(e){const o=$('out');o.value=txt;o.classList.remove('hide');o.focus();o.select();note('Clipboard blocked here: the text is selected below, press Ctrl+C')}}
+async function saveFile(name,data,type){const blob=data instanceof Blob?data:new Blob([data],{type});
+  if(DL){try{await DL.save({filename:name,data:blob});note('Saved '+name)}catch(e){note('Download not completed: '+(e&&e.message||e))}return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);note('Saving '+name+'. If nothing downloads here, use the Copy buttons.')}catch(e){note('Downloads are blocked here; use the Copy buttons.')}}
+const RAT={nyq:.9,bode2:.72,mod:.72,ph:.72,stack:1.15,reim:1.15,res:.62,ms:.78};
+async function saveFig(kind,which=$('which').value){if(!window.Plotly)return note('The plotting library did not load');
+  const ctx=ctxOf(true),st=ctx.st,F=figure(which,ctx);
+  const w=st.w?Math.round(st.w/25.4*96):1000,h=Math.round(w*RAT[which]),scale=st.w?S.sty.dpi/96:2;
+  try{const url=await Plotly.toImage(F,{format:kind,width:w,height:h,scale:kind==='png'?scale:1});const body=url.slice(url.indexOf(',')+1);
+    const nm=(which==='ms'?'mott-schottky':(shown().length>1?'samples':cur()?.name)||'eis').replace(/[^\w.-]+/g,'_')+'-'+which+(st.w?'-'+S.sty.p:'')+'.'+kind;
+    if(kind==='svg')await saveFile(nm,url.includes(';base64,')?atob(body):decodeURIComponent(body),'image/svg+xml');
+    else{const b=atob(body),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);await saveFile(nm,new Blob([u],{type:'image/png'}))}}
+  catch(e){note('Could not render the figure: '+e.message)}}
+
+/* ---------- events ---------- */
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{takeFiles([...e.target.files]);e.target.value=''};
+const dz=$('drop');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('on')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('on'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('on');takeFiles([...e.dataTransfer.files])});
+$('pastebtn').onclick=()=>{$('pastebox').classList.remove('hide');$('paste').focus()};
+$('pastex').onclick=()=>$('pastebox').classList.add('hide');
+$('pasteok').onclick=()=>{try{pend.push({name:'Pasted data '+(S.ds.length+1),P:parseText($('paste').value)});$('paste').value='';$('pastebox').classList.add('hide');showImp()}catch(e){note(e.message,'fstat')}};
+for(const id of['ifmt','icf','ica','icb','ineg'])$(id).onchange=prevImp;
+$('iadd').onclick=()=>impAdd(false);$('iall').onclick=()=>impAdd(true);$('iskip').onclick=()=>{pend.shift();showImp()};
+$('dsl').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.x){const i=S.ds.findIndex(d=>d.id===b.dataset.x);S.ds.splice(i,1);delete kk[b.dataset.x];if(S.cur===b.dataset.x)S.cur=S.ds[Math.max(0,i-1)]?.id||null;renderAll();return}
+  S.cur=b.dataset.id;const d=cur();d.show=true;const F=fitOf(d);if(F)for(const n in F.vals)if(S.par[n]&&isFree(S.par[n]))S.par[n].v=F.vals[n];renderAll()};
+$('dsl').oninput=e=>{const id=e.target.dataset.col;if(!id)return;const d=S.ds.find(x=>x.id===id);if(d){d.color=e.target.value;d.show=true;draw()}};
+$('dsl').onchange=e=>{if(e.target.dataset.col){renderData();save();return}const id=e.target.dataset.show;if(!id)return;const d=S.ds.find(x=>x.id===id);if(d){d.show=e.target.checked;renderData();draw();save()}};
+$('showall').onclick=()=>{for(const d of S.ds)d.show=true;renderData();draw();save()};
+$('shownone').onclick=()=>{for(const d of S.ds)d.show=false;renderData();draw();save()};
+$('area').onchange=e=>{const d=cur();if(!d)return;const a=num(e.target.value);push();setArea(d,a&&a>0?a:1);if(!(a>0))d.area='';renderAll()};
+$('areaall').onclick=()=>{const d=cur();if(!d)return;const a=areaOf(d);for(const x of S.ds)if(x!==d){setArea(x,a);x.area=d.area}renderAll()};
+$('norm').onchange=e=>setNorm(e.target.checked);
+for(const k of['fmin','fmax'])$(k).onchange=e=>{const d=cur();if(!d)return;const v=e.target.value.trim();d[k]=v===''||isFinite(parseFloat(v))?v:'';renderAll()};
+$('unmask').onclick=()=>{const d=cur();if(!d)return;d.mask=d.f.map(()=>false);d.fmin=d.fmax='';renderAll()};
+let pre=null;
+$('cdc').onfocus=()=>{pre=JSON.stringify({circuit:S.circuit,par:S.par,sel:S.sel})};
+$('cdc').oninput=e=>{const v=e.target.value;if(!v.trim()){$('cerr').textContent='';return}if(setCircuit(v)){renderSch();renderPar();renderRes();draw()}};
+$('cdc').onchange=()=>{if(pre&&JSON.parse(pre).circuit!==S.circuit){hist.push(pre);const d=cur();if(d&&!fitOf(d))guess()}pre=null;renderAll()};
+$('cdc').onblur=()=>{$('cdc').value=S.circuit};
+$('sch').onclick=e=>{const g=e.target.closest('.el');S.sel=g&&g.dataset.n!==S.sel?g.dataset.n:null;renderSch()};
+$('sch').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.closest('.el')){e.preventDefault();const n=e.target.closest('.el').dataset.n;S.sel=n!==S.sel?n:null;renderSch();$('sch').querySelector(`.el[data-n="${CSS.escape(n)}"]`)?.focus()}
+  if((e.key==='Delete'||e.key==='Backspace')&&S.sel){e.preventDefault();delEl()}};
+$('adds').onclick=()=>addEl('s');$('addp').onclick=()=>addEl('p');$('del').onclick=delEl;$('undo').onclick=undo;
+$('libcat').onchange=renderLib;$('libq').oninput=renderLib;
+$('lib').onclick=e=>{const del=e.target.closest('[data-del]');if(del){S.lib.splice(+del.dataset.del,1);renderLib();save();return}
+  const b=e.target.closest('.lu');if(!b)return;push();S.sel=null;setCircuit(b.dataset.c);guess();$('libname').value=b.dataset.nm;renderAll();
+  note(`Loaded “${b.dataset.nm}”. Edit it in the circuit box or schematic, then press Fit.`,'fstat');$('cdc').scrollIntoView({block:'center',behavior:'smooth'})};
+$('libsave').onclick=()=>{if(!S.circuit)return note('Build a circuit first','fstat');const n=$('libname').value.trim()||S.circuit;const i=S.lib.findIndex(x=>x.n===n);
+  if(i>=0)S.lib[i].c=S.circuit;else S.lib.push({n,c:S.circuit});$('libcat').value='My circuits';renderLib();save();note(`Saved “${n}” to My circuits.`,'fstat')};
+$('ptab').onchange=e=>{const t=e.target,n=t.dataset.n;if(!n||!S.par[n])return;push();const q=S.par[n];
+  if(t.tagName==='SELECT'){if(t.value.startsWith('L:')){q.m='L';q.link=t.value.slice(2)}else{if(q.m==='L')q.v=S.par[q.link]?.v??q.v;q.m=t.value;delete q.link}}
+  else{const v=num(t.value);if(v!=null){q.v=v;if(SL&&SL.n===n&&!SL.lin)SL.c=Math.abs(v)||SL.c}else t.value=fmt(q.v)}
+  renderPar();renderRes();draw();save()};
+$('ptab').onclick=e=>{const b=e.target.closest('[data-pick]');if(b)pickPar(b.dataset.pick)};
+let slid=false;
+$('psr').oninput=e=>{if(!SL)return;const q=S.par[SL.n];if(!q||q.m==='L')return;if(!slid){push();slid=true}q.v=fromPos(SL,+e.target.value);
+  const p=plist.find(o=>o.n===SL.n),inp=$('pv-'+SL.n.replace(/[^\w-]/g,'_'));if(inp)inp.value=fmt(q.v);$('psv').textContent=fmt(q.v)+' '+unitOf(p);draw()};
+$('psr').onchange=()=>{slid=false;renderPar();renderRes();save()};
+for(const k of['lo','hi'])$('p'+k).onchange=e=>{if(!SL)return;const q=S.par[SL.n],v=num(e.target.value);push();if(v==null)delete q[k];else q[k]=String(v);if(SL.lin)pickPar(SL.n);else renderPar();save()};
+$('pfix').onclick=()=>{if(!SL)return;push();S.par[SL.n].m='f';delete S.par[SL.n].link;renderPar();renderRes();save()};
+$('pclose').onclick=()=>{SL=null;renderPar()};
+$('guess').onclick=()=>{if(!cur())return note('Add a dataset first','fstat');push();guess();renderAll();note('Starting values estimated from the arcs and intercepts of the data.','fstat')};
+$('allfree').onclick=()=>{push();for(const p of plist){S.par[p.n].m='+';delete S.par[p.n].link}renderAll()};
+$('allfix').onclick=()=>{push();for(const p of plist){if(S.par[p.n].m==='L')S.par[p.n].v=S.par[S.par[p.n].link].v;S.par[p.n].m='f';delete S.par[p.n].link}renderAll()};
+$('wt').onchange=e=>{S.opt.w=e.target.value;save()};$('dt').onchange=e=>{S.opt.dt=e.target.value;save()};
+$('it').onchange=e=>{S.opt.it=Math.min(5000,Math.max(10,parseInt(e.target.value)||300));renderOpt();save()};
+$('ms').onchange=e=>{S.opt.ms=Math.min(200,Math.max(0,parseInt(e.target.value)||0));renderOpt();save()};
+$('chain').onchange=e=>{S.chain=e.target.checked;save()};
+$('fit').onclick=doFit;$('fitall').onclick=doFitAll;
+$('kk').onclick=()=>{const d=cur();if(!d)return;try{kk[d.id]=linkk(d);$('resm').value='kk';renderKK();draw()}catch(e){$('kbox').innerHTML=`<p class="bad">${esc(e.message)}</p>`}};
+$('resm').onchange=draw;
+$('bview').onchange=e=>{S.sty.bv=e.target.value;draw();save()};
+for(const k of['sty','pal','mk','leg','un','dpi'])$(k).onchange=e=>{const v=e.target.value;S.sty[k==='sty'?'p':k]=k==='dpi'?+v:v;
+  if(k==='sty')S.sty.grid=v==='screen';renderData();renderOpt();draw();save()};
+for(const k of['grid','ofit','flall'])$(k).onchange=e=>{S.sty[k]=e.target.checked;draw();save()};
+for(const k of['fam','fitd','flab','flpos'])$(k).onchange=e=>{S.sty[k]=e.target.value;renderOpt();draw();save()};
+for(const k of['fsz','msz','lwz'])$(k).onchange=e=>{const v=num(e.target.value);S.sty[k]=v!=null&&v>0?v:null;renderOpt();draw();save()};
+$('fitc').oninput=e=>{S.sty.fitc=e.target.value;draw()};$('fitc').onchange=()=>save();
+$('rcol').onclick=()=>{S.sty.fitc='';for(const d of S.ds)delete d.color;renderData();renderOpt();draw();save()};
+$('bbox').onclick=e=>{if(e.target.id==='cbat')copy(tsvBatch(),'Results table')};
+$('png').onclick=()=>saveFig('png');$('svg').onclick=()=>saveFig('svg');
+$('tab-eis').onclick=()=>{location.hash='eis';route()};$('tab-ms').onclick=()=>{location.hash='mott-schottky';route()};
+$('mspick').onclick=()=>$('msfile').click();$('msfile').onchange=e=>{msTake([...e.target.files]);e.target.value=''};
+{const z=$('msdrop');z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('on')});z.addEventListener('dragleave',()=>z.classList.remove('on'));z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('on');msTake([...e.dataTransfer.files])})}
+$('mspastebtn').onclick=()=>{$('mspastebox').classList.remove('hide');$('mspaste').focus()};$('mspastex').onclick=()=>$('mspastebox').classList.add('hide');
+$('mspasteok').onclick=()=>{try{mspend.push({name:'Pasted Mott–Schottky '+(S.ms.sets.length+1),P:msParse($('mspaste').value)});$('mspaste').value='';$('mspastebox').classList.add('hide');msShowImp()}catch(e){note(e.message,'msx')}};
+for(const id of['mst','mse','mseu','msfc','msfv','msa','msb','mscu','msspec','msneg','msic','msiu'])$(id).onchange=msPrev;$('msfv').oninput=msPrev;
+$('msiadd').onclick=()=>msAdd(false);$('msiall').onclick=()=>msAdd(true);$('msiskip').onclick=()=>{mspend.shift();msShowImp()};
+$('msl').onclick=e=>{const b=e.target.closest('[data-mx]');if(!b)return;S.ms.sets=S.ms.sets.filter(s=>s.id!==b.dataset.mx);renderMS();draw();save()};
+$('msl').oninput=e=>{const id=e.target.dataset.mcol;if(!id)return;const st=S.ms.sets.find(s=>s.id===id);if(st){st.color=e.target.value;st.show=true;draw()}};
+$('msl').onchange=e=>{const t=e.target;if(t.dataset.mcol){renderMS();save();return}const st=S.ms.sets.find(s=>s.id===t.dataset.mshow);if(st){st.show=t.checked;renderMS();draw();save()}};
+for(const[id,k]of[['msarea','area'],['mseps','eps'],['msT','T'],['mslo','lo'],['mshi','hi'],['msWE','wE']])$(id).onchange=e=>{S.ms[k]=e.target.value.trim();renderMS();draw();save()};
+for(const[id,k]of[['mstype','type'],['mscm','cm']])$(id).onchange=e=>{S.ms[k]=e.target.value;renderMS();draw();save()};
+for(const[id,k]of[['msref','ref'],['msE0','e0'],['msph','ph'],['msscale','scale'],['msconv','conv'],['mscal','cal']])$(id).onchange=e=>{const v=e.target.value.trim();msShift(()=>{S.ms[k]=v;if(k==='ref')S.ms.e0=''});renderMS();draw();save()};
+for(const[id,k]of[['msru','ru'],['mscomp','comp'],['msI','I'],['msrum','rum']])$(id).onchange=e=>{S.ms[k]=e.target.value.trim();renderMS();draw();save()};
+for(const[id,k]of[['msir','ir'],['msineg','ineg']])$(id).onchange=e=>{S.ms[k]=e.target.checked;renderMS();draw();save()};
+$('msrueis').onclick=()=>{const r=ruEIS();if(!r){note('Add an EIS dataset on the EIS tab first','msx');return}S.ms.ru=String(+r.v.toPrecision(4));S.ms.rum='val';S.ms.ir=true;renderMS();draw();save();note(`Ru = ${fmt(+r.v.toPrecision(4))} Ω, ${r.how}`,'msx')};
+$('msruz').onclick=()=>{const r=ruZ();if(r==null){note('Needs impedance (Z′, Z″) Mott–Schottky data','msx');return}S.ms.ru=String(+r.toPrecision(4));S.ms.rum='val';S.ms.ir=true;renderMS();draw();save();note(`Ru = ${fmt(+r.toPrecision(4))} Ω, the median Z′ of the highest-frequency curve`,'msx')};
+$('msauto').onclick=()=>{S.ms.lo=S.ms.hi='';renderMS();draw();save()};
+$('mspng').onclick=()=>saveFig('png','ms').then(()=>note($('xstat').textContent,'msx'));$('mssvg').onclick=()=>saveFig('svg','ms').then(()=>note($('xstat').textContent,'msx'));
+$('mscres').onclick=()=>copy(msResTSV(),'Mott–Schottky results').then(()=>note($('xstat').textContent,'msx'));
+$('mscdat').onclick=()=>copy(msDataCSV(),'C⁻² data').then(()=>note($('xstat').textContent,'msx'));
+$('cpar').onclick=()=>copy(tsvPar(),'Parameters');
+$('cdat').onclick=()=>{const c=csvFit();c?copy(c,'Fit data'):note('Add a dataset first')};
+$('sdat').onclick=()=>{const c=csvFit();c?saveFile((cur().name||'eis')+'-fit.csv',c,'text/csv'):note('Add a dataset first')};
+$('ssess').onclick=()=>saveFile('eis-session.json',JSON.stringify(snap()),'application/json');
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo()}});
+
+/* ---------- start ---------- */
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function synth(c,V,name,seed,noise){const t=parse(c),rnd=mulberry(seed),g=()=>{let u=0;while(!u)u=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*rnd())};
+  const f=[],re=[],im=[];for(let k=0;k<=80;k++){const fr=1e6*10**(-k/10),z=zt(t,TAU*fr,V),m=Math.hypot(...z)*noise;f.push(fr);re.push(z[0]+m*g());im.push(z[1]+m*g())}
+  return{id:uid(),name,f,re,im,mask:f.map(()=>false),fmin:'',fmax:'',fit:null,show:true,area:''}}
+async function seed(){
+  const c='R0-p(R1,CPE1)-p(R2-Wo1,CPE2)',V={R0:12,R1:45,'CPE1-T':2e-6,'CPE1-P':.88,R2:120,'CPE2-T':4e-5,'CPE2-P':.92,'Wo1-R':80,'Wo1-T':2.5,'Wo1-P':.5};
+  const a=synth(c,V,'Example A: fresh cell (synthetic)',7,.01),b=synth(c,{...V,R1:70,R2:210,'Wo1-R':110},'Example B: aged cell (synthetic)',11,.01);
+  S.ds=[a,b];S.cur=a.id;setCircuit(c);guess();renderAll();
+  try{for(const d of[b,a]){S.cur=d.id;guess();d.fit=await runFit(d,null,S.opt)}for(const n in a.fit.vals)S.par[n].v=a.fit.vals[n];kk[a.id]=linkk(a);note('Two example samples loaded and fitted. Add your own files above.','fstat')}catch(e){note(e.message,'fstat')}
+  renderAll()}
+function start(data){
+  let st=data&&Array.isArray(data.ds)?data:null;
+  if(!st){try{const t=localStorage.getItem(KEY);if(t)st=JSON.parse(t)}catch(e){}}
+  if(st&&st.ms&&Array.isArray(st.ms.sets)){S.ms={...MSD,...st.ms};if(st.ms.rhe&&!st.ms.scale)S.ms.scale='rhe';delete S.ms.rhe}else S.ms={...MSD,eps:'50',ph:'7',sets:msExample()};
+  if(st&&Array.isArray(st.ds)&&(st.ds.length||st.circuit)){Object.assign(S,{...st,ms:S.ms,opt:{...S.opt,...st.opt},sty:{...S.sty,...(st.sty||{})},lib:Array.isArray(st.lib)?st.lib:[],norm:!!st.norm});if(!setCircuit(S.circuit||'')){tree=null;plist=[]}renderAll()}
+  else seed();route()}
+addEventListener('hashchange',route);
+window.claude?.hot?.snapshot?.(()=>snap());
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
